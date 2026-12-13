@@ -1,0 +1,8 @@
+s = open('mpm_sim.py').read()
+n0 = len(s)
+s = s.replace('verbose=False, mass_scale=1.0):', 'verbose=False, mass_scale=1.0, snap=(), config=None):')
+s = s.replace('    s = SolverImplicitMPM(model, cfg)\n', '    for key, val in (config or {}).items():\n        setattr(cfg, key, val)\n    s = SolverImplicitMPM(model, cfg)\n')
+s = s.replace('    K = len(rod_path); F = np.zeros((K, 3));', '    Q = {}\n    K = len(rod_path); F = np.zeros((K, 3));')
+s = s.replace("        if verbose:\n", "        if k in snap:\n            Q[k] = state.particle_q.numpy().copy()\n        if verbose:\n")
+s = s.replace('    return dict(force=F, surface=S)', '    return dict(force=F, surface=S, snap=Q)')
+open('mpm_sim.py', 'w').write(s); print('patched', n0, '->', len(s))

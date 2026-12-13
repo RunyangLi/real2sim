@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.npz
+*.npy
+*.mp4
+out/
+cache/
+run/
+takes/
+**/scenarios/secret/
+.r2s_api.env
+*.env

@@ -1,0 +1,14 @@
+{
+ "registered": "2026-12-06, before any stage-0 diagnostic was run",
+ "status": "semi-blind: per-take summary statistics of all 8 takes (peak error, per-poke E scale, depth) were seen in earlier discussion; the hold-out takes were never used for fitting or structure selection",
+ "holdout_takes": {"T6": "shallowest poke of the data set (poke 4, 68.6 mm) + corner poke (poke 5) + medium pokes 78-85 mm; y-line poke pattern",
+                   "T7": "deep pokes up to 99 mm (poke 4, corner) + 82-90 mm pokes; long x-line pattern"},
+ "dev_takes": ["T1", "T2", "T3", "T4", "T5", "T8"],
+ "dev_cv": "leave-one-take-out over the 6 dev takes; a take is never split",
+ "drops": {"D1": "internal", "D2": "internal", "D3": "internal", "cv": "leave-one-drop-out; no independent hold-out drop exists, drop conclusions are internal validation"},
+ "preselected": {"central_deep_poke_dev": "T1 poke 3 (frames 67-95, depth 86 mm, tip 5 mm from the fitted centre at the start of the take)",
+                 "corner_poke_dev": "T3 poke 5 (frames 125-147)",
+                 "representative_deep_poke": "T1 poke 3"},
+ "excluded_pokes": "first poke of T2, T3, T4, T6 (take starts during the poke: no rest frame, no force baseline)",
+ "rule": "the 2 hold-out takes are evaluated once, after the protocol is frozen"
+}

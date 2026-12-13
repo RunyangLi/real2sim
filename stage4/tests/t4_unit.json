@@ -1,0 +1,55 @@
+{
+ "uniaxial": {
+  "max_rel_err": 3.6379835391251887e-16,
+  "lateral_max_abs_Pa": 4.3298697960381105e-12,
+  "monotone": true,
+  "P_at_0p5_kPa": -5.994208637591317
+ },
+ "hydrostatic": {
+  "max_rel_err": 3.6379835391251887e-16,
+  "offdiag_max_abs_Pa": 1.1920912494205806e-11,
+  "monotone": true
+ },
+ "shear": {
+  "max_rel_err": 1.4170462693127518e-15,
+  "monotone_P12": true,
+  "P12_at_gamma1_kPa": 15.987678780451846
+ },
+ "rotation": {
+  "max_rel_err": 2.2820287513031343e-15
+ },
+ "dWdF": {
+  "max_rel_err": 8.268169156266744e-10
+ },
+ "cycle": {
+  "H0.4_s1.0": {
+   "dissipation_ratio": 0.29437866371981225,
+   "expected": 0.3
+  },
+  "H0.6_s4.0": {
+   "dissipation_ratio": 0.3185892498823161,
+   "expected": 0.32
+  },
+  "H0.8_s1.0": {
+   "dissipation_ratio": 0.09812622123993743,
+   "expected": 0.09999999999999998
+  },
+  "H0.6_s2.0": {
+   "dissipation_ratio": 0.26418723665823846,
+   "expected": 0.26666666666666666
+  }
+ },
+ "random_path": {
+  "min_dissipation_J_per_m3": 0.01507451714671438,
+  "steps": 3000,
+  "work_scale_J_per_m3": 5451.506915920616
+ },
+ "continuity": {
+  "max_step_Pa": 0.45857998763131036,
+  "elastic_step_for_same_dl_Pa": 0.34344025430800684
+ },
+ "law0_vs_v3": {
+  "max_abs_diff_Pa": 0.0,
+  "scale_Pa": 10416314.474333491
+ }
+}

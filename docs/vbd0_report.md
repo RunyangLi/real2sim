@@ -213,3 +213,6 @@ M2：真值几何，放开全部五个参数，Levenberg–Marquardt，雅可比
   此前：`v_common.py`、`v_fwd_exp.py`、`v0_run.py`、`v1p_run.py`、`v_mkvar.py`、`v_sens.py`、`v2p_run.py`，G 的 `g_*.py`，VBD 的 `vr.py`、`v_vbd.py`、`v_run.py`、`v2_cmp.py`（不再使用）。
 - 依赖：newton 环境（Python 3.12、Warp 1.17.0、NumPy、SciPy），未改动；未装新依赖。
 - 附录：发给 LLM 的规则全文见 `a_run.py` 的 `RULES`；场景 A 第 1 次的完整台账见 `out/a_A_r1/llm_ledger.jsonl`（无密钥）。
+
+## 8 补充（12-11）：场景 C 的 agentic 3 次
+见 docs/vbd0_progress.md 末节。三次完全相同；比固定流程多拟合一次后判为边缘冲突（χ² 9.49 > 7.81），F-C 的“无冲突”不过；几何未改；T3 1.59 倍（固定 1.75 倍）。累计 GPU 进程时间 42.69 h。
