@@ -85,13 +85,13 @@ def coarse_scale(X, views, lo=0.25, hi=4.0, n=41):
     return float(ss[int(np.argmin(loss))])
 
 
-def fit_views(Xc0, views, n, seed, opt_scale):
+def fit_views(Xc0, views, n, seed, opt_scale, freeze_depth=False):
     """先粗搜尺度，再用 F.fit_ffd 精调。返回 (校正函数, 记录)。"""
     rng = np.random.default_rng(seed)
     s0 = 1.0
     if opt_scale:
         s0 = coarse_scale(Xc0[rng.choice(len(Xc0), min(3000, len(Xc0)), replace=False)], views)
-    fit = F.fit_ffd(s0 * Xc0, views, n=n, opt_scale=opt_scale, seed=seed)
+    fit = F.fit_ffd(s0 * Xc0, views, n=n, opt_scale=opt_scale, seed=seed, freeze_depth=freeze_depth)
     return (lambda P: F.apply_ffd(s0 * P, fit)), dict(s_coarse=s0, s_fit=fit["s"], s_total=s0 * fit["s"], D=fit["D"], lo=fit["lo"], hi=fit["hi"], n=fit["n"])
 
 
@@ -207,6 +207,13 @@ def process(tag, dataset, views_raw, ref_cam, init_path, Pgt, a, rows, out_dir, 
     os.makedirs(odir, exist_ok=True)
     kind = "raw" if init_path.endswith("_raw.ply") else "aligned"
     to_world = lambda Y: Y @ ref_c2w[:3, :3].T + ref_c2w[:3, 3]
+    if a.conds == "mono_tan":  # 只补做“单视角、只动像平面”这一项
+        t = time.time()
+        fn, info = fit_views(Xc0, fit_views_all[:1], a.lattice, a.seed, opt_scale=False, freeze_depth=True)
+        Y = fn(Xc0)
+        record("ffd_silhouette_tangential", 1, Y, info, time.time() - t)
+        write_points_ply(os.path.join(odir, f"ffd_{kind}_1view_tangential_world.ply"), to_world(Y))
+        return
     record("init", 0, Xc0)
     write_points_ply(os.path.join(odir, f"init_{kind}_world.ply"), to_world(Xc0))
     if Pgt is not None and kind == "aligned":
@@ -243,6 +250,7 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--only", default="")
     ap.add_argument("--frame", type=int, default=0)
+    ap.add_argument("--conds", default="all", help="all，或 mono_tan（只补做单视角切向校正，写到 metrics_mono_tan*.csv）")
     ap.add_argument("--shard", default="0/1", help="i/n：只做第 i 份（共 n 份），用于多进程并行；各份写各自的 metrics_shard<i>.csv")
     a = ap.parse_args()
     shard_i, shard_n = [int(x) for x in a.shard.split("/")]
@@ -257,6 +265,8 @@ def main():
         jobs.append(("vid2sim", obj, cam_dir, os.path.join(a.vid_root, obj)))
     jobs = [j for j in jobs if a.only in j[1]][shard_i::shard_n]
     csv_name = "metrics.csv" if shard_n == 1 else f"metrics_shard{shard_i}.csv"
+    if a.conds != "all":
+        csv_name = csv_name.replace("metrics", "metrics_" + a.conds)
     for dataset, tag, cam_dir, scene_dir in jobs:
         ref_cam = int(os.path.basename(cam_dir)[3:])
         for init in ("gaussians_cam.ply", "gaussians_cam_raw.ply"):

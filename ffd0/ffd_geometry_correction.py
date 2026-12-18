@@ -161,8 +161,9 @@ class View:
         return loss, gX @ self.R
 
 
-def fit_ffd(Xc0, views, n=4, iters=(60, 120, 220), lr=0.01, lam_s=0.0005, lam_m=0.0001, opt_scale=True, ffd=True, n_fit=4000, seed=0):
-    """只用轮廓拟合 整体尺度 s 和 FFD 控制点偏移 D。单视角时尺度不可观测，应传 opt_scale=False。"""
+def fit_ffd(Xc0, views, n=4, iters=(60, 120, 220), lr=0.01, lam_s=0.0005, lam_m=0.0001, opt_scale=True, ffd=True, n_fit=4000, seed=0, freeze_depth=False):
+    """只用轮廓拟合 整体尺度 s 和 FFD 控制点偏移 D。单视角时尺度不可观测，应传 opt_scale=False。
+    freeze_depth=True：控制点只在参考相机的像平面内移动（不动深度），对应 MonoPhysics 的“只做切向细化”。"""
     rng = np.random.default_rng(seed)
     ext = Xc0.max(0) - Xc0.min(0)
     L = np.linalg.norm(ext)
@@ -193,6 +194,8 @@ def fit_ffd(Xc0, views, n=4, iters=(60, 120, 220), lr=0.01, lam_s=0.0005, lam_m=
             np.add.at(gR, E[:, 0], 2 * cs * dE)
             np.add.at(gR, E[:, 1], -2 * cs * dE)
             gD = W.T @ (s * gZ) + gR + 2 * cm * D
+            if freeze_depth:
+                gD[:, 2] = 0.0
             gls = float((gZ * Z).sum())
             hist.append(loss + cs * (dE ** 2).sum() + cm * (D ** 2).sum())
             a = lr * (0.1 + 0.9 * 0.5 * (1 + np.cos(np.pi * it / nit)))
@@ -324,6 +327,8 @@ def main():
     results = {"init": report("初始", Xc0)}
     f = fit_ffd(Xc0, fit_views, n=a.lattice, ffd=False, seed=a.fit_seed)
     results["scale_only"] = report("只调尺度（全部视角）", apply_ffd(Xc0, f))
+    f = fit_ffd(Xc0, fit_views[:1], n=a.lattice, opt_scale=False, seed=a.fit_seed, freeze_depth=True)
+    results["ffd_1view_tangential"] = report("FFD，1 个视角，只动像平面", apply_ffd(Xc0, f))
     for nv in [int(s) for s in a.views.split(",") if int(s) <= len(fit_views)]:
         f = fit_ffd(Xc0, fit_views[:nv], n=a.lattice, opt_scale=(nv > 1), seed=a.fit_seed)
         Y = apply_ffd(Xc0, f)
