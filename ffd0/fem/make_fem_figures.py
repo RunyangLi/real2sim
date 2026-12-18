@@ -8,7 +8,7 @@
   python make_fem_figures.py ... --runs ~/vx/out/fem_pipeline --inputs ~/vx/out/fem_inputs
 
 输出：fem_fig6_joint_pipeline.png、fem_fig7_histories.png、（fem_fig8_silhouettes.png）、
-      fem_summary_by_setting.csv、fem_table_by_object.csv
+      fem_summary_by_setting.csv、fem_table_by_object.csv、fem_readme_tables.md、fem_readme_forward.md（README 里的表）
 """
 import argparse, json, os, sys
 
@@ -66,6 +66,52 @@ def summary_tables(pm):
     by_obj["setting"] = pd.Categorical(by_obj.setting, SET, ordered=True)
     by_obj = by_obj.sort_values(["video", "obj", "setting"], ascending=[False, True, True]).reset_index(drop=True)
     return out, by_obj
+
+
+SET_ZH = {"sam3d_none": "SAM 3D 几何不调", "sam3d_scale": "SAM 3D + 尺度", "sam3d_ffd": "SAM 3D + 尺度 + FFD", "gt_none": "真值几何"}
+VIDEO_ZH = {"twin": "孪生视频（FEM 仿的，没有模型差异）", "dataset": "数据集视频（MPM 仿的）"}
+
+
+def markdown_tables(pm, forward_csv=None):
+    """README 里用的几张表（Markdown）。返回 {名字: 文本}。"""
+    out = {}
+    lines = []
+    for video in ("twin", "dataset"):
+        d = pm[pm.video == video]
+        lines += [f"**{VIDEO_ZH[video]}**，5 个物体的中位数：", "",
+                  "| 设置 | E 误差（数量级） | ν 误差 | 尺度误差 % | 形状误差 % | 绝对误差 % | 轨迹误差 %（训练帧 / 之后） | 留出视角 IoU（训练帧 / 之后） | 没跑满的运行 |", "|---|---|---|---|---|---|---|---|---|"]
+        for st in SET:
+            g = d[d.setting == st]
+            if not len(g):
+                continue
+            m = g[SUMMARY_COLS].median()
+            lines.append(f"| {SET_ZH[st]} | {m.absE:.2f} | {m.absnu:.2f} | {m.scale_err:.1f} | {m.cd_shape:.2f} | {m.cd_raw:.1f} | {m.cd_traj_train:.1f} / {m.cd_traj_future:.1f} | "
+                         f"{m.iou_novel_train:.2f} / {m.iou_novel_future:.2f} | {int(g.stopped.sum())} / {len(g)} |")
+        lines.append("")
+    lines += ["- E 误差：|log10(拟合值 / 真值)|，0.3 约等于差 2 倍，1 等于差 10 倍。", "- 尺度误差：拟合后的静止形状还要再乘多少尺度才对得上真值，离 1 差多少。",
+              "- 形状误差、绝对误差：表面 Chamfer 距离（对齐尺度之后 / 不对齐），单位是真值包围盒对角线的百分比。", "- 轨迹误差：每一帧拟合表面和真值表面的 Chamfer 距离，对帧取平均。",
+              "- 留出视角 IoU：没参与训练的 11 个相机里，轮廓的交并比。", ""]
+    for video in ("twin", "dataset"):
+        d = pm[pm.video == video].set_index(["obj", "setting"])
+        lines += [f"**{VIDEO_ZH[video]}**，每个物体，“SAM 3D + 尺度 + FFD”这一种设置（括号里是真值几何、只辨识物理的结果）：", "",
+                  "| 物体 | SAM 3D 需要的尺度 | 拟合后还差的尺度 % | E 真值 | E 拟合 | E 的 log10 差 | ν 真值 | ν 拟合 | 留出视角 IoU：几何不调 → 一起调 |", "|---|---|---|---|---|---|---|---|---|"]
+        for obj in sorted(pm.obj.unique()):
+            if (obj, "sam3d_ffd") not in d.index:
+                continue
+            f, g, n = d.loc[(obj, "sam3d_ffd")], d.loc[(obj, "gt_none")], d.loc[(obj, "sam3d_none")]
+            lines.append(f"| {obj}{' †' if f.stopped else ''} | {n.s_align:.3f} | {f.scale_err:.1f} | {f.E_true:.3g} | {f.E_fit:.3g}（{g.E_fit:.3g}） | {f.log10E_err:+.2f}（{g.log10E_err:+.2f}） | "
+                         f"{f.nu_true:.3f} | {f.nu_fit:.3f}（{g.nu_fit:.3f}） | {n.iou_novel_train:.2f}{'*' if n.stopped else ''} → {f.iou_novel_train:.2f} |")
+        lines.append("")
+    lines += ["† 这次运行到时间上限停下，没跑满 250 次迭代。 \\* “几何不调”那次运行中途停掉，是按日志里最后一组参数评测的。", ""]
+    out["TABLES"] = "\n".join(lines)
+    if forward_csv and os.path.exists(forward_csv):
+        fc = pd.read_csv(forward_csv); fc["obj"] = fc.object.str.replace("neohookean__", "")
+        fl = ["   | 物体 | 触地的帧 | 触地前 | 训练帧（前 16 帧） | 之后 8 帧 |", "   |---|---|---|---|---|"]
+        for obj, d in fc.groupby("obj"):
+            fl.append(f"   | {obj} | {int(d[d.after_contact == 1].frame.min())} | {d[d.after_contact == 0].point_err_pct.mean():.2f} | {d[d.phase == 'train'].point_err_pct.mean():.2f} | {d[d.phase == 'future'].point_err_pct.mean():.2f} |")
+        fl += ["", "   数字是逐点误差的平均，单位是真值包围盒对角线的百分比。"]
+        out["FORWARD"] = "\n".join(fl)
+    return out
 
 
 def _letter(ax, s, dx=-0.17, dy=1.02):
@@ -126,7 +172,7 @@ def fig7(pm, ph, path):
             if len(f) and f.it.max() < 250:      # 没跑满 250 次的运行，在最后一个点上打叉
                 a.plot(f.it.iloc[-1], f.s_ratio.iloc[-1], "x", color=col, ms=5, mew=1.3); b.plot(f.it.iloc[-1], f.E_ratio.iloc[-1], "x", color=col, ms=5, mew=1.3)
         a.axhline(1, color="#6B6B6B", lw=0.7, zorder=0); b.axhline(1, color="#6B6B6B", lw=0.7, zorder=0)
-        a.set_ylim(0.55, 1.6); b.set_yscale("log"); b.set_ylim(0.02, 30); a.set_xlim(0, 255); a.set_xticks([0, 100, 200])
+        a.set_ylim(0.55, 1.6); b.set_yscale("log"); b.set_ylim(0.012, 30); a.set_xlim(0, 255); a.set_xticks([0, 100, 200])
         b.yaxis.set_major_locator(FixedLocator([0.1, 1, 10])); b.yaxis.set_major_formatter(FixedFormatter(["0.1", "1", "10"])); b.yaxis.set_minor_locator(NullLocator())
         a.set_title(obj.split("_")[0].capitalize(), loc="center")
         if j:
@@ -202,6 +248,8 @@ def main():
     summ, by_obj = summary_tables(pm)
     summ.round(4).to_csv(os.path.join(out, "fem_summary_by_setting.csv"), index=False)
     by_obj.round(4).to_csv(os.path.join(out, "fem_table_by_object.csv"), index=False)
+    for name, text in markdown_tables(pm, os.path.join(out, "fem_forward_check.csv")).items():
+        open(os.path.join(out, f"fem_readme_{name.lower()}.md"), "w").write(text + "\n")
     print(summ[["video", "setting", "n_runs", "n_stopped_early", "absE_median", "scale_err_median", "cd_traj_train_median", "iou_novel_train_median"]].round(3).to_string(index=False))
     plt.close(fig6(pm, os.path.join(out, "fem_fig6_joint_pipeline.png")))
     plt.close(fig7(pm, ph, os.path.join(out, "fem_fig7_histories.png")))
