@@ -31,16 +31,33 @@ PAD = 96  # 画面外一圈视为“未知”，点落在那里不算违反轮�
 
 
 # ----------------------------------------------------------------------------- 网格
-def voxel_tet_mesh(P, h, close=1, min_cells=8):
-    """点云 P（表面点或体内点都行）→ 体素占据 → 四面体网格。返回 dict(nodes, tets, lo, h, occ, nid)。"""
+def voxel_tet_mesh(P, h, close=1, min_cells=8, fill=True, sub=1, w_min=0.1):
+    """点云 P（表面点或体内点都行）→ 体素占据 → 四面体网格。返回 dict(nodes, tets, tet_w, lo, h, occ, nid)。
+    fill=False：不填内部空洞（P 是实心物体的体内粒子时用，免得把真实的空腔填上）。
+    sub>1：先在 h/sub 的细格子上判占据，粗体素的“填充率”= 被占的细格子比例；tet_w 是每个四面体的填充率，
+           仿真时质量和刚度都乘它（细长的零件不会被粗体素算成实心大块）。"""
+    hf = h / sub
     lo = P.min(0) - 2.0 * h
-    ijk = np.floor((P - lo) / h).astype(int)
-    shape = ijk.max(0) + 3
-    occ = np.zeros(shape, bool)
-    occ[tuple(ijk.T)] = True
-    if close:
-        occ = ndi.binary_closing(occ, structure=np.ones((3, 3, 3), bool), iterations=close)
-    occ = ndi.binary_fill_holes(occ)
+    ijk = np.floor((P - lo) / hf).astype(int)
+    shape = ijk.max(0) // sub + 3
+    occf = np.zeros(shape * sub, bool)
+    occf[tuple(ijk.T)] = True
+    blocks = lambda o: o.reshape(shape[0], sub, shape[1], sub, shape[2], sub)
+    st = np.ones((3, 3, 3), bool)
+    if fill:   # 表面点云：先在粗格子上闭运算 + 填洞得到“实心”，细格子只用来算边界体素的填充率
+        occ = blocks(occf).any((1, 3, 5))
+        if close:
+            occ = ndi.binary_closing(occ, structure=st, iterations=close)
+        occ = ndi.binary_fill_holes(occ)
+        fine = ndi.binary_fill_holes(ndi.binary_closing(occf, structure=st, iterations=close) if close else occf)
+        interior = ndi.binary_erosion(occ)
+        fine = fine | np.repeat(np.repeat(np.repeat(interior, sub, 0), sub, 1), sub, 2)
+        frac = blocks(fine).mean((1, 3, 5)) * occ
+    else:      # 体内粒子：占据直接由粒子决定
+        if close:
+            occf = ndi.binary_closing(occf, structure=st, iterations=close)
+        frac = blocks(occf).mean((1, 3, 5))
+        occ = frac > 0
     lab, nl = ndi.label(occ)
     if nl > 1:  # 去掉零碎的小块
         sizes = ndi.sum(occ, lab, range(1, nl + 1))
@@ -61,7 +78,8 @@ def voxel_tet_mesh(P, h, close=1, min_cells=8):
         if np.linalg.det(np.stack([e[perm[0]], e[perm[0]] + e[perm[1]], np.ones(3)], 1)) < 0:
             t = t[:, [0, 1, 3, 2]]
         tets.append(t)
-    return dict(nodes=lo + h * uniq, tets=np.concatenate(tets), lo=lo, h=h, occ=occ, nid=nid)
+    tet_w = np.tile(np.maximum(frac[tuple(cells.T)], w_min), 6)
+    return dict(nodes=lo + h * uniq, tets=np.concatenate(tets), tet_w=tet_w, lo=lo, h=h, occ=occ, nid=nid)
 
 
 def embed(Q, mesh):
