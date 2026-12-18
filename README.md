@@ -22,6 +22,9 @@
 | `agent0/` | 五条规则下的固定流程与 agentic 流程（合成场景 A/B/C、点云观测、LLM orchestrator）；`scenarios/*/public.json` 为公开部分 |
 | `vbd0/` | 最新一轮：几何（G：轴缩放 → 14 柄 CBD → 4×4×4 FFD）+ 材料（σ_eq, ε_p, H, s, g1）联合辨识，力–几何 7 步回环（F）与 LLM harness（A） |
 | `docs/` | 规则、进度、报告、工作日志（`vbd0_NOTES.md`） |
+| `ad0/` | 可微前向（显式 FEM、stable neo-Hookean、float64，Warp tape）：几何/问题定义、真实 take 场景、梯度检查与诊断、报告生成 |
+| 根目录脚本 | `setup_r2s.sh`、`r2s_preflight.sh`、`run_object.sh`、`resume_object.sh`、`prep_refs.py`、`st.py`：real2sim-harness 管理会话的安装、预检、运行/续跑与参考输入准备（API key 只从环境变量读，不在仓库里） |
+| `newton_softbody_ds/` | **Newton 超弹性软体交互数据集流水线**（云电脑 `~/newton_softbody_ds/code/`，SolverVBD + Neo-Hookean、UR5e 运动学戳压与掉落、8 相机 GPU 渲染）；`REPORT.md` 为阶段报告 |
 
 ### 前向调用链
 

@@ -1,0 +1,46 @@
+[
+ {
+  "poke": 1,
+  "sim_peak": 34.35703311778569,
+  "sim_peak_depth": 28.597637414932265,
+  "sim_zero_depth": 42.51433849334718,
+  "real_peak": 50.06579616855774,
+  "real_peak_depth": 72.13260173797609,
+  "deepest": 72.62422084808351,
+  "frames_inside": 13,
+  "frames": 25
+ },
+ {
+  "poke": 2,
+  "sim_peak": 17.576056819950054,
+  "sim_peak_depth": 18.65039706230165,
+  "sim_zero_depth": 26.3600790500641,
+  "real_peak": 74.14322325840251,
+  "real_peak_depth": 84.8804557323456,
+  "deepest": 84.8804557323456,
+  "frames_inside": 19,
+  "frames": 27
+ },
+ {
+  "poke": 3,
+  "sim_peak": 36.72800986425908,
+  "sim_peak_depth": 29.691203832626357,
+  "sim_zero_depth": 42.47017145156862,
+  "real_peak": 78.21073028081909,
+  "real_peak_depth": 86.92322611808778,
+  "deepest": 86.92322611808778,
+  "frames_inside": 17,
+  "frames": 29
+ },
+ {
+  "poke": 4,
+  "sim_peak": 26.329122992913216,
+  "sim_peak_depth": 30.924721956253066,
+  "sim_zero_depth": 38.056417703628554,
+  "real_peak": 66.82278581102904,
+  "real_peak_depth": 79.96694684028627,
+  "deepest": 79.96694684028627,
+  "frames_inside": 17,
+  "frames": 27
+ }
+]
