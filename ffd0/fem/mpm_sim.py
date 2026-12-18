@@ -5,8 +5,8 @@
   - 弹性本构（原代码的 material 10）：Kirchhoff 应力 τ = μ·F·Fᵀ + (λ·ln J − μ)·I
   - 网格：v = p / (m + mass_eps) + dt·g
   - 地面是“粘”的：网格对齐到地面，z ≤ 地面的网格节点速度清零
-  - 触地判定：有粒子离地面不到 0.5·dx
 没有照搬的：
+  - 触地判定：原代码是“有粒子离地面不到 0.5·dx”，这里是 1.5·dx（见下面 CONTACT_REACH 的说明）。
   - mass_eps：原代码是 1e-4·1000·dx³，等于给速度加了一个数值阻尼；这里默认 1e-9·1000·dx³（见下面 MASS_EPS_REL 的说明）。
   - 主伸长的 SVD 截断（[0.1, 10]；弹性物体正常下落时用不到）。这里改成：出现 J ≤ 0 或非有限值就算这次仿真失败，由外层把时间步减半重试。
   - 网格：原代码用稀疏网格；这里用一个跟着物体走的小窗口（每个子步重新对齐到同一套全局网格上，结果和整张网格一样）。
@@ -27,6 +27,10 @@ CHUNK = 50                                                              # 每段
 # 所以 v = p/(m + mass_eps) 相当于每个子步把速度乘 0.9999，一帧 50~200 个子步就掉 0.5%~2%。
 # 数据集的自由下落段没有这种阻尼（和抛体运动对得上），所以这里默认取 1e-9，只留着防除零。
 MASS_EPS_REL = float(os.environ.get("MPM_MASS_EPS_REL", "1e-9"))
+# 触地判定：有粒子离地面不到 CONTACT_REACH·dx。原代码取 0.5。二次 B 样条的核宽 1.5·dx，粒子一进到离地 1.5·dx 以内，
+# 地面那层（速度清零的）节点就开始拖住它；粒子少、dx 大的时候，硬的物体在离地 0.5·dx 以上就被弹回去了，
+# 用 0.5 会一直判成“没触地”（PEEKABOO、真值 E：最低只到 0.60·dx）。所以这里取 1.5：粒子开始受地面影响就算触地。
+CONTACT_REACH = float(os.environ.get("MPM_CONTACT_REACH", "1.5"))
 
 
 def init(threads=None):
@@ -339,7 +343,7 @@ class MPMSim:
 
     def rollout(self, x0, v0, xt0, n_frames, n_sub, keep=True):
         """从初始粒子位置 x0（N,3）、整体初速度 v0（3,）和示踪点 xt0（M,3）仿 n_frames 帧（第 0 帧 = 初始状态）。
-        返回 (粒子轨迹 (n_frames,N,3)，示踪点轨迹 (n_frames,M,3)，info)。info：ok、hmin（每帧里粒子离地面的最小高度 − 0.5·dx，< 0 就是碰到了）。"""
+        返回 (粒子轨迹 (n_frames,N,3)，示踪点轨迹 (n_frames,M,3)，info)。info：ok、hmin（每帧里粒子离地面的最小高度 − CONTACT_REACH·dx，< 0 就是碰到了）。"""
         assert n_sub <= self.max_sub
         self.n_sub, self.cl = int(n_sub), self._chunks(n_sub)
         self.dt[None] = 1.0 / self.fps / n_sub
@@ -348,7 +352,7 @@ class MPMSim:
             xt0 = x0[:1].copy()
         st = self._cast([x0, np.tile(np.asarray(v0, float), (self.N, 1)), np.zeros((self.N, 3, 3)), np.tile(np.eye(3), (self.N, 1, 1)), xt0])
         dx, z0 = float(self.dx[None]), float(self.origin[None][2])
-        X, XT, hmin, ok = [st[0]], [st[4]], [float(st[0][:, 2].min()) - z0 - 0.5 * dx], True
+        X, XT, hmin, ok = [st[0]], [st[4]], [float(st[0][:, 2].min()) - z0 - CONTACT_REACH * dx], True
         self.ckpt = []                                           # 每一段开头的状态（keep=True 时存，反传用）
         for k in range(1, n_frames):
             self.n_bad[None], self.n_out[None], self.hmin[None], self.vmax2[None] = 0, 0, 1e30, 0.0
@@ -362,7 +366,7 @@ class MPMSim:
             if self.n_bad[None] > 0 or self.n_out[None] > 0 or not cfl_ok or not all(np.isfinite(a).all() for a in st):
                 ok = False
                 break
-            X.append(st[0]); XT.append(st[4]); hmin.append(float(self.hmin[None]) - 0.5 * dx)
+            X.append(st[0]); XT.append(st[4]); hmin.append(float(self.hmin[None]) - CONTACT_REACH * dx)
         self.n_frames_done = len(X)
         info = dict(ok=ok, hmin=np.array(hmin), n_bad=int(self.n_bad[None]), n_out=int(self.n_out[None]), n_done=len(X))
         return np.stack(X).astype(float), np.stack(XT).astype(float), info

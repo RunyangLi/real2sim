@@ -2,7 +2,7 @@
 """把 run_fem_pipeline.py 的各次运行汇总成两张表：
    fem_pipeline_metrics.csv   每次运行一行（辨识出的 E、ν、尺度，几何/轨迹/留出视角的指标）
    fem_pipeline_history.csv   每次运行每次迭代一行（损失和各参数随迭代的变化）
-用法：python collect_results.py --runs ~/vx/out/fem_pipeline --out <目录>
+用法：python collect_results.py --runs ~/vx/out/fem_pipeline --out <目录> [--prefix fem_pipeline]
 """
 import argparse, csv, glob, json, os, re
 
@@ -25,6 +25,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--prefix", default="fem_pipeline", help="输出文件名的前缀：<prefix>_metrics.csv、<prefix>_history.csv")
     a = ap.parse_args()
     runs, out = os.path.expanduser(a.runs), os.path.expanduser(a.out)
     os.makedirs(out, exist_ok=True)
@@ -57,7 +58,7 @@ def main():
         for r in hrows:
             r.update(run=tag, object=m["object"], video=m["video"], setting=m["setting"])
             hist.append(r)
-    for fn, data in (("fem_pipeline_metrics.csv", rows), ("fem_pipeline_history.csv", hist)):
+    for fn, data in ((a.prefix + "_metrics.csv", rows), (a.prefix + "_history.csv", hist)):
         if not data:
             continue
         keys = []                      # 各次运行的列取并集，保持先出现的顺序
