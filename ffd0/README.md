@@ -56,6 +56,7 @@ ffd0/
 ├── run_ffd_on_sam3d.py          对 SAM 3D 的结果做 FFD 校正并评测
 ├── apply_ffd_params.py          把存下来的 FFD 参数施加到任意点上
 ├── make_sam3d_figures.py        重画图 4、图 5
+├── LOCAL_PACKAGE.md             本地数据包（含原始数据集和完整 SAM 3D 输出）的说明
 ├── scripts/                     云电脑上装环境、下权重用的脚本
 └── results/
     ├── synthetic/               人为误差实验：两个 CSV + 图 1~3
