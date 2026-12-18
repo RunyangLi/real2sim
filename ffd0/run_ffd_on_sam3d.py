@@ -243,7 +243,9 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--only", default="")
     ap.add_argument("--frame", type=int, default=0)
+    ap.add_argument("--shard", default="0/1", help="i/n：只做第 i 份（共 n 份），用于多进程并行；各份写各自的 metrics_shard<i>.csv")
     a = ap.parse_args()
+    shard_i, shard_n = [int(x) for x in a.shard.split("/")]
     os.makedirs(a.out, exist_ok=True)
     rows = []
     jobs = []
@@ -253,9 +255,9 @@ def main():
     for cam_dir in sorted(glob.glob(os.path.join(a.init_root, "vid2sim", "*", "cam*"))):
         obj = cam_dir.split(os.sep)[-2]
         jobs.append(("vid2sim", obj, cam_dir, os.path.join(a.vid_root, obj)))
+    jobs = [j for j in jobs if a.only in j[1]][shard_i::shard_n]
+    csv_name = "metrics.csv" if shard_n == 1 else f"metrics_shard{shard_i}.csv"
     for dataset, tag, cam_dir, scene_dir in jobs:
-        if a.only not in tag:
-            continue
         ref_cam = int(os.path.basename(cam_dir)[3:])
         for init in ("gaussians_cam.ply", "gaussians_cam_raw.ply"):
             p = os.path.join(cam_dir, init)
@@ -274,7 +276,7 @@ def main():
             # 每做完一个就落盘
             if rows:
                 keys = sorted({k for r in rows for k in r})
-                with open(os.path.join(a.out, "metrics.csv"), "w") as f:
+                with open(os.path.join(a.out, csv_name), "w") as f:
                     f.write(",".join(keys) + "\n")
                     for r in rows:
                         f.write(",".join(str(r.get(k, "")) for k in keys) + "\n")
