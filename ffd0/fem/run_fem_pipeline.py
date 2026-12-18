@@ -61,6 +61,7 @@ def main():
     ap.add_argument("--contact", default="", help='接触参数的 JSON，覆盖 fem_joint.CONTACT，例如 \'{"zeta_c":0.1}\'')
     ap.add_argument("--fix_phys", action="store_true", help="材料参数固定在真值（只辨识几何和初速度）")
     ap.add_argument("--max_minutes", type=float, default=None, help="辨识阶段最多跑多少分钟，超时就用当时的参数评测")
+    ap.add_argument("--eval_params", default="", help='不做辨识，只评测给定的参数（JSON：s, E, nu, v0, n_done）。只适用于 opt_geom 为 none 或 scale（没有 FFD 偏移）')
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     name = os.path.basename(os.path.normpath(a.inp))
@@ -129,7 +130,13 @@ def main():
     # ---------------- 联合辨识 ----------------
     init = dict(log10E=np.log10(gt["E"]), nu=gt["nu"]) if a.fix_phys else None
     t0 = time.time()
-    r = FJ.fit_joint(prob, obs, opt_geom=a.opt_geom, lattice=a.lattice, n_iters=a.n_iters, opt_phys=not a.fix_phys, init=init, log=log, max_minutes=a.max_minutes)
+    if a.eval_params:      # 被中途停掉的运行：用日志里最后一次打印的参数直接评测
+        ep = json.loads(a.eval_params)
+        r = dict(s=float(ep["s"]), D=D8, n=2, E=float(ep["E"]), nu=float(ep["nu"]), v0=np.array(ep["v0"], float),
+                 hist=[dict(it=int(ep.get("n_done", 0)), loss=float("nan"))] * int(ep.get("n_done", 1)), stopped_at=int(ep.get("n_done", 0)))
+        log(f"只评测：{ep}")
+    else:
+        r = FJ.fit_joint(prob, obs, opt_geom=a.opt_geom, lattice=a.lattice, n_iters=a.n_iters, opt_phys=not a.fix_phys, init=init, log=log, max_minutes=a.max_minutes)
     secs = time.time() - t0
 
     # ---------------- 评测 ----------------
