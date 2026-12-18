@@ -7,6 +7,7 @@
 | `build_sam3d_env.sh` | 安装 SAM 3D Objects 推理所需的依赖（conda 环境 `sam3d-objects` 需先用官方 `environments/default.yml` 建好） |
 | `wait_and_download.sh` | 等 Hugging Face 对 `facebook/sam-3d-objects` 的访问申请通过后，自动下载权重到 `checkpoints/hf` |
 | `status.sh` | 打印安装、权重、数据下载的进度 |
+| `make_local_package.sh` | 把代码、结果、原始数据集打成一个包 `real2sim_ffd0_package.zip`（内容见 `../LOCAL_PACKAGE.md`） |
 
 说明：
 
