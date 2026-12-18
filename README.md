@@ -25,6 +25,7 @@
 | `ad0/` | 可微前向（显式 FEM、stable neo-Hookean、float64，Warp tape）：几何/问题定义、真实 take 场景、梯度检查与诊断、报告生成 |
 | 根目录脚本 | `setup_r2s.sh`、`r2s_preflight.sh`、`run_object.sh`、`resume_object.sh`、`prep_refs.py`、`st.py`：real2sim-harness 管理会话的安装、预检、运行/续跑与参考输入准备（API key 只从环境变量读，不在仓库里） |
 | `newton_softbody_ds/` | **Newton 超弹性软体交互数据集流水线**（云电脑 `~/newton_softbody_ds/code/`，SolverVBD + Neo-Hookean、UR5e 运动学戳压与掉落、8 相机 GPU 渲染）；`REPORT.md` 为阶段报告 |
+| `real2worlds2real/` | 云电脑 `~/real2worlds2real`（上游 real2worlds2real 的稀疏检出，只含 `real2sim/`）的固定提交号、本地改动补丁与改动后的 3 个文件、还原步骤；根目录的 harness 脚本依赖它 |
 
 ### 前向调用链
 

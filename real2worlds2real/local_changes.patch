@@ -1,0 +1,90 @@
+diff --git a/real2sim/src/real2sim_harness/camera.py b/real2sim/src/real2sim_harness/camera.py
+index 2a92b01..f58feab 100644
+--- a/real2sim/src/real2sim_harness/camera.py
++++ b/real2sim/src/real2sim_harness/camera.py
+@@ -36,13 +36,18 @@ def solve_pnp(
+             or coefficients.ndim != 1 or len(coefficients) not in {0, 4, 5, 8, 12, 14}
+             or np.linalg.matrix_rank(points_3d - points_3d.mean(axis=0)) < 2):
+         raise ValueError('Invalid or collinear correspondences, intrinsics or distortion')
+-    ok, rvec, tvec = cv2.solvePnP(
+-        points_3d,
+-        points_2d,
+-        camera_matrix,
+-        coefficients,
+-        flags=cv2.SOLVEPNP_ITERATIVE,
+-    )
++    try:
++        ok, rvec, tvec = cv2.solvePnP(
++            points_3d,
++            points_2d,
++            camera_matrix,
++            coefficients,
++            flags=cv2.SOLVEPNP_ITERATIVE,
++        )
++    except cv2.error as exc:
++        # cv2.error is not a ValueError/RuntimeError: uncaught, it aborted the whole agent session instead of
++        # being returned to the agent as a failed tool call (e.g. 5 non-coplanar points: the DLT start needs 6).
++        raise ValueError(f"OpenCV rejected these correspondences (non-coplanar points need at least 6): {exc}") from exc
+     if not ok:
+         raise RuntimeError("OpenCV solvePnP did not converge")
+     rotation, _ = cv2.Rodrigues(rvec)
+diff --git a/real2sim/src/real2sim_harness/project_inspection.py b/real2sim/src/real2sim_harness/project_inspection.py
+index 404a5c8..c778da7 100644
+--- a/real2sim/src/real2sim_harness/project_inspection.py
++++ b/real2sim/src/real2sim_harness/project_inspection.py
+@@ -46,7 +46,13 @@ def configure(argv, config, *, provider, project, run, workspace, auth_dir=None)
+         filesystem[str(path)] = "read"
+     filesystem[str(run)] = "read"
+     filesystem[str(workspace)] = "write"
+-    filesystem[str(run / "codex/home")] = "deny"
++    # Codex >= 0.17x execs its sandbox helper from $CODEX_HOME/tmp/arg0*/codex-linux-sandbox. A denied home is
++    # mounted untraversable, so bwrap fails with "execvp ... Permission denied" and no shell/file/image tool
++    # runs; a nested read grant on home/tmp does not help (the denied ancestor still blocks traversal).
++    # In API-key mode the home holds no credential (the key is passed through the environment), only this
++    # task's own session records, so it stays readable like the rest of the run. ChatGPT-plan mode keeps the deny.
++    if auth_dir:
++        filesystem[str(run / "codex/home")] = "deny"
+     if auth_dir:
+         auth = Path(auth_dir).resolve()
+         if auth.is_relative_to(run) or run.is_relative_to(auth):
+diff --git a/real2sim/src/real2sim_harness/task_execution.py b/real2sim/src/real2sim_harness/task_execution.py
+index 18b4e83..74de182 100644
+--- a/real2sim/src/real2sim_harness/task_execution.py
++++ b/real2sim/src/real2sim_harness/task_execution.py
+@@ -159,6 +159,26 @@ def _interpreter_links():
+     return links
+ 
+ 
++def _proc_arguments(bwrap):
++    """A fresh procfs where the host allows it; otherwise the host /proc read-only.
++
++    Inside an unprivileged LXC/container host (e.g. a cloud desktop) bubblewrap cannot mount procfs
++    ("Can't mount proc on /newroot/proc: Operation not permitted") although every other part of the
++    boundary works. The filesystem, network and environment limits are unchanged in the fallback; only
++    process listings of the host stay visible to the tool. Approved by the operator for this machine.
++    """
++    global _PROC_MOUNT_OK
++    if _PROC_MOUNT_OK is None:
++        import subprocess
++        _PROC_MOUNT_OK = subprocess.run(
++            [bwrap, "--unshare-all", "--proc", "/proc", "--ro-bind", "/", "/", "true"],
++            capture_output=True).returncode == 0
++    return ["--proc", "/proc"] if _PROC_MOUNT_OK else ["--ro-bind", "/proc", "/proc"]
++
++
++_PROC_MOUNT_OK = None
++
++
+ def sandbox_command(command, policy, *, cwd=None):
+     if sys.platform != "linux" or not (bwrap := shutil.which("bwrap")):
+         raise RuntimeError(
+@@ -175,8 +195,7 @@ def sandbox_command(command, policy, *, cwd=None):
+         "--new-session",
+         "--cap-drop",
+         "ALL",
+-        "--proc",
+-        "/proc",
++        *_proc_arguments(bwrap),
+         "--dev",
+         "/dev",
+         "--tmpfs",
