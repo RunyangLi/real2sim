@@ -70,6 +70,8 @@ class MPMSim:
         self.g[None] = list(gravity)
         self.origin[None] = [0.0, 0.0, float(z_ground)]      # 网格坐标 = (x − origin)/dx；z = 0 的那层节点正好在地面上
         self.ckpt = []
+        # GPU 上用并行版的 pre；CPU 上串行版更快（MPM_PRE=par / serial 可以强制指定）
+        self.par_pre = os.environ.get("MPM_PRE", "par" if os.environ.get("MPM_ARCH", "cpu") == "cuda" else "serial") == "par"
 
     # ------------------------------------------------------------------ 核
     @ti.func
@@ -112,6 +114,42 @@ class MPMSim:
                 self.n_out[None] += out
                 self.hmin[None] = hmin
                 self.vmax2[None] = vmax2
+        for I in ti.grouped(self.grid_m):
+            self.grid_m[I] = 0.0
+            self.grid_v_in[I] = ti.Vector.zero(FP, 3)
+            self.grid_v_out[I] = ti.Vector.zero(FP, 3)
+
+    @ti.kernel
+    def pre_par(self, s: ti.i32, do_check: ti.i32):
+        """和 pre 做同样的事，但循环是并行的（归约用原子操作）。GPU 上用这个：串行循环在 GPU 上只有一个线程，很慢。"""
+        lo0, lo1, lo2 = 1 << 30, 1 << 30, 1 << 30
+        for p in range(self.N):
+            b = ti.floor((self.x[s, p] - self.origin[None]) * self.inv_dx[None] - 0.5, ti.i32)
+            ti.atomic_min(lo0, b[0]); ti.atomic_min(lo1, b[1]); ti.atomic_min(lo2, b[2])
+        for q in range(self.M):
+            b = ti.floor((self.xt[s, q] - self.origin[None]) * self.inv_dx[None] - 0.5, ti.i32)
+            ti.atomic_min(lo0, b[0]); ti.atomic_min(lo1, b[1]); ti.atomic_min(lo2, b[2])
+        self.win[s] = ti.Vector([lo0, lo1, lo2]) - 1
+        bad, out, hmin, vmax2 = 0, 0, self.hmin[None], self.vmax2[None]
+        for p in range(self.N):
+            if do_check:
+                x = self.x[s, p]
+                if ti.math.isnan(x).any() or ti.math.isinf(x).any() or self.F[s, p].determinant() <= 0.0:
+                    bad += 1
+                ti.atomic_min(hmin, x[2] - self.origin[None][2])
+                ti.atomic_max(vmax2, self.v[s, p].dot(self.v[s, p]))
+                b = ti.floor((x - self.origin[None]) * self.inv_dx[None] - 0.5, ti.i32) - self.win[s]
+                if not (b <= self.G - 3).all():
+                    out += 1
+        for q in range(self.M):
+            if do_check:
+                b = ti.floor((self.xt[s, q] - self.origin[None]) * self.inv_dx[None] - 0.5, ti.i32) - self.win[s]
+                if not (b <= self.G - 3).all():
+                    out += 1
+        self.n_bad[None] += bad
+        self.n_out[None] += out
+        self.hmin[None] = hmin
+        self.vmax2[None] = vmax2
         for I in ti.grouped(self.grid_m):
             self.grid_m[I] = 0.0
             self.grid_v_in[I] = ti.Vector.zero(FP, 3)
@@ -276,8 +314,9 @@ class MPMSim:
 
     # ------------------------------------------------------------------ 一帧
     def _frame_forward(self, n_sub, check=True):
+        pre = self.pre_par if self.par_pre else self.pre
         for s in range(n_sub):
-            self.pre(s, 1 if check else 0)
+            pre(s, 1 if check else 0)
             self.step(s)
 
     def _frame_backward(self, n_sub):

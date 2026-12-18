@@ -22,7 +22,7 @@ P = np.stack(np.meshgrid(g, g, g, indexing="ij"), -1).reshape(-1, 3)[:N] + np.ar
 T = P[rng.choice(N, M, replace=False)]
 sim = MS.MPMSim(N, M, grid=G, max_sub=400)
 sim.set_scene(np.full(N, a ** 3), 1e5, 0.3, dx)
-nf, ns = 5, 50
+nf, ns = int(os.environ.get("PROF_NF", "5")), 50
 v0 = np.array([0.1, 0.0, -1.0])
 for rep in range(2):
     t0 = time.time()

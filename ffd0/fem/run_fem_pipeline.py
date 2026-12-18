@@ -69,6 +69,8 @@ def main():
     ap.add_argument("--eval_params", default="", help='不做辨识，只评测给定的参数（JSON：s, E, nu, v0, n_done）。只适用于 opt_geom 为 none 或 scale（没有 FFD 偏移）')
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
+    if a.flow == "dis" and a.video == "twin":      # 孪生视频没有 RGB 画面，光流只能由真值轨迹算
+        a.flow = "oracle"
     name = os.path.basename(os.path.normpath(a.inp))
     tag = f"{name}__{a.video}__{a.geom}_{a.opt_geom}" + ("_fixphys" if a.fix_phys else "")
     odir = os.path.join(a.out, tag)
@@ -127,13 +129,13 @@ def main():
         log("参考相机的训练帧里有坏掩码，退出"); sys.exit(2)
     obs = FE.make_obs(train_masks, np.random.default_rng(0))
     if a.flow != "none":
-        if a.flow == "dis" and a.video == "dataset":
+        if a.flow == "dis":
             import cv2
             imgs = [cv2.imread(os.path.join(a.inp, "images", f"{a.ref_cam:03d}_{k:03d}.png"), cv2.IMREAD_GRAYSCALE) for k in range(T)]
             if any(im is None for im in imgs):
                 log(f"找不到 {a.inp}/images 里参考相机的 RGB 帧，退出"); sys.exit(2)
             flow, fvalid = FE.estimate_flow(imgs, train_masks)
-        else:                # 孪生视频没有 RGB 画面，只能用由真值轨迹算的光流
+        else:                # oracle：由真值轨迹算的光流（孪生视频只能用这个；数据集视频上是上限对照）
             flow, fvalid = FE.oracle_flow(surf_ref[:T], K, w2c, train_masks)
         obs = FE.add_flow(obs, flow, fvalid, a.w_flow)
         log(f"光流（{a.flow}）：相邻帧，可信像素占掩码的比例（各帧平均）{float(np.mean([fvalid[k].sum() / max(train_masks[k - 1].sum(), 1) for k in range(1, T)])):.2f}，权重 {a.w_flow}")
