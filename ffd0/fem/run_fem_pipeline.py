@@ -60,6 +60,7 @@ def main():
     ap.add_argument("--ref_cam", type=int, default=0)
     ap.add_argument("--contact", default="", help='接触参数的 JSON，覆盖 fem_joint.CONTACT，例如 \'{"zeta_c":0.1}\'')
     ap.add_argument("--fix_phys", action="store_true", help="材料参数固定在真值（只辨识几何和初速度）")
+    ap.add_argument("--max_minutes", type=float, default=None, help="辨识阶段最多跑多少分钟，超时就用当时的参数评测")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     name = os.path.basename(os.path.normpath(a.inp))
@@ -128,7 +129,7 @@ def main():
     # ---------------- 联合辨识 ----------------
     init = dict(log10E=np.log10(gt["E"]), nu=gt["nu"]) if a.fix_phys else None
     t0 = time.time()
-    r = FJ.fit_joint(prob, obs, opt_geom=a.opt_geom, lattice=a.lattice, n_iters=a.n_iters, opt_phys=not a.fix_phys, init=init, log=log)
+    r = FJ.fit_joint(prob, obs, opt_geom=a.opt_geom, lattice=a.lattice, n_iters=a.n_iters, opt_phys=not a.fix_phys, init=init, log=log, max_minutes=a.max_minutes)
     secs = time.time() - t0
 
     # ---------------- 评测 ----------------
@@ -154,7 +155,7 @@ def main():
              cd_traj_train=float(np.nanmean(cd[:T])), cd_traj_future=float(np.nanmean(cd[T:])) if T_all > T else np.nan,
              iou_ref_train=float(np.nanmean(ious[a.ref_cam][:T])), iou_novel_train=float(np.nanmean(nov[:, :T])),
              iou_novel_future=float(np.nanmean(nov[:, T:])) if T_all > T else np.nan,
-             final_loss=r["hist"][-1]["loss"], seconds=round(secs, 1), n_nodes=len(prob.nodes_c), n_tets=len(prob.tets), n_sub_final=ns, gt_diag=L, finite=finite,
+             final_loss=r["hist"][-1]["loss"], seconds=round(secs, 1), n_iters_done=len(r["hist"]), stopped_early=r["stopped_at"] is not None, n_nodes=len(prob.nodes_c), n_tets=len(prob.tets), n_sub_final=ns, gt_diag=L, finite=finite,
              cd_per_frame=[float(v) for v in cd], iou_ref_per_frame=[float(v) for v in ious[a.ref_cam]], iou_novel_per_frame=[float(v) for v in np.nanmean(nov, 0)])
     json.dump(m, open(os.path.join(odir, "metrics.json"), "w"), indent=1)
     with open(os.path.join(odir, "history.csv"), "w", newline="") as f:

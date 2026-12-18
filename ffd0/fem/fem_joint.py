@@ -247,9 +247,12 @@ class Adam:
 
 
 def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_init_frames=ORIG["n_init_frames"], full_rollout_at=ORIG["full_rollout_at"],
-              lr_D=0.003, ffd_fine_at=100, opt_phys=True, opt_vel=True, init=None, log=None):
+              lr_D=0.003, ffd_fine_at=100, opt_phys=True, opt_vel=True, init=None, log=None, max_minutes=None, log10E_range=(3.0, 7.0)):
     """几何 + 物理一起优化。opt_geom: 'none'（几何不动）/ 'scale'（只调整体尺度）/ 'ffd'（尺度 + FFD）。
-    init：可选的初值 dict(s, log10E, nu, v0)。返回最终参数和逐次迭代的记录。"""
+    init：可选的初值 dict(s, log10E, nu, v0)。返回最终参数和逐次迭代的记录。
+    max_minutes：超过这个时间就提前停（刚度估计一路变大时子步数会跟着涨，可能跑不完）；log10E_range：E 的允许范围。"""
+    import time as _time
+    t_start = _time.time()
     init = init or {}
     T = int(obs["dt"].shape[0])
     s = float(init.get("s", 1.0))
@@ -260,7 +263,13 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
     D = np.zeros((8, 3))
     aD, a_s, aE, anu, av = Adam(D.shape), Adam(()), Adam(()), Adam(()), Adam((3,))
     hist = []
+    stopped = None
     for i in range(n_iters):
+        if max_minutes is not None and (_time.time() - t_start) > 60.0 * max_minutes:
+            stopped = i
+            if log:
+                log(f"  超过 {max_minutes} 分钟，在第 {i} 次迭代提前停")
+            break
         if opt_geom == "ffd" and n != lattice and i >= ffd_fine_at:      # 由粗到细：2³ → n³（Bernstein 升阶，位移场不变）
             D, n = FE.elevate(D, n, lattice), lattice
             aD = Adam(D.shape)
@@ -285,12 +294,13 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
         hist.append(rec)
         if log and (i < 3 or (i + 1) % 10 == 0 or i == n_iters - 1):
             log(f"  it {i+1:3d} 帧 {max_f:2d} 子步 {n_sub:3d} loss {float(data):.5f}  s {s:.4f}  E {E:.3g}  nu {nu:.3f}  v0 [{v0[0]:+.2f} {v0[1]:+.2f} {v0[2]:+.2f}]  首次触地帧 {fc}")
-        if not ok:
+        if not ok:                                              # 子步数到顶还发散：把材料往回拉一点再试
+            l10E, xnu = l10E - 0.2, 0.8 * xnu
             continue
         if opt_vel and max_f > 1:                               # 速度：一帧看不出来
             v0 = v0 - av.step(gv, ORIG["lr_vel"])
         if opt_phys and fc is not None and max_f >= fc + 2:     # 材料：碰到地面再过一帧才看得出来
-            l10E -= float(aE.step(gE, ORIG["lr_E"]))
+            l10E = float(np.clip(l10E - float(aE.step(gE, ORIG["lr_E"])), *log10E_range))
             xnu -= float(anu.step(gnu, ORIG["lr_nu"]))
         if opt_geom == "ffd":
             D = D - aD.step(gD, lr_D * prob.L)
@@ -301,4 +311,4 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
             if smax is not None and s > smax:
                 s = smax
                 a_s.reset()
-    return dict(s=s, D=D, n=n, log10E=l10E, E=10.0 ** l10E, nu=float(nu_from_x(xnu)), v0=v0, hist=hist)
+    return dict(s=s, D=D, n=n, log10E=l10E, E=10.0 ** l10E, nu=float(nu_from_x(xnu)), v0=v0, hist=hist, stopped_at=stopped)
