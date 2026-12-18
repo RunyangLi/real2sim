@@ -1,0 +1,21 @@
+[monophysics] neohookean/PEEKABOO_ROLLER cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.495, 'cd_shape': 6.134, 'cd_raw': 6.741, 's_align': 1.087, 'iou_hold_gt': 0.483}
+[monophysics] neohookean/PEEKABOO_ROLLER cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.317, 'cd_shape': 5.635, 'cd_raw': 11.182, 's_align': 1.262, 'iou_hold_gt': 0.317}
+[monophysics] plasticine/COAST_GUARD_BOAT cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.796, 'cd_shape': 2.958, 'cd_raw': 2.98, 's_align': 0.996, 'iou_hold_gt': 0.772}
+[monophysics] plasticine/COAST_GUARD_BOAT cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.295, 'cd_shape': 3.021, 'cd_raw': 11.053, 's_align': 1.135, 'iou_hold_gt': 0.306}
+[vid2sim] bell cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] bell cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.036}
+[vid2sim] elephant cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.061}
+[vid2sim] elephant cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.041}
+[vid2sim] mario cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] mario cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.105}
+EVAL_FINISHED 10 rows

@@ -1,0 +1,25 @@
+[monophysics] neohookean/BIRD_RATTLE cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.653, 'cd_shape': 3.003, 'cd_raw': 3.082, 's_align': 0.989, 'iou_hold_gt': 0.658}
+[monophysics] neohookean/BIRD_RATTLE cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.073, 'cd_shape': 3.832, 'cd_raw': 46.202, 's_align': 1.473, 'iou_hold_gt': 0.073}
+[monophysics] neohookean/WHALE_WHISTLE_6PCS_SET cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.047, 'cd_shape': 3.845, 'cd_raw': 53.868, 's_align': 1.496, 'iou_hold_gt': 0.051}
+[monophysics] neohookean/WHALE_WHISTLE_6PCS_SET cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.728, 'cd_raw': 101.531, 's_align': 2.174, 'iou_hold_gt': 0.0}
+[monophysics] plasticine/MINI_EXCAVATOR cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.003, 'cd_shape': 1.759, 'cd_raw': 36.135, 's_align': 1.321, 'iou_hold_gt': 0.006}
+[monophysics] plasticine/MINI_EXCAVATOR cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.968, 'cd_raw': 70.411, 's_align': 1.681, 'iou_hold_gt': 0.0}
+[vid2sim] bus cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.011}
+[vid2sim] bus cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.483}
+[vid2sim] leather cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] leather cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.524}
+[vid2sim] turtle cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] turtle cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.324}
+EVAL_FINISHED 12 rows

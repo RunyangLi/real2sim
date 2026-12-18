@@ -1,0 +1,21 @@
+[monophysics] neohookean/CHICKEN_NESTING cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.264, 'cd_shape': 1.865, 'cd_raw': 10.399, 's_align': 1.161, 'iou_hold_gt': 0.272}
+[monophysics] neohookean/CHICKEN_NESTING cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.762, 'cd_raw': 29.561, 's_align': 1.441, 'iou_hold_gt': 0.0}
+[monophysics] plasticine/BABY_CAR cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.173, 'cd_shape': 4.545, 'cd_raw': 18.481, 's_align': 1.22, 'iou_hold_gt': 0.175}
+[monophysics] plasticine/BABY_CAR cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 3.556, 'cd_raw': 64.42, 's_align': 1.806, 'iou_hold_gt': 0.0}
+[vid2sim] backpack cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.15}
+[vid2sim] backpack cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.298}
+[vid2sim] cream cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.107}
+[vid2sim] cream cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.276}
+[vid2sim] lion cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] lion cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.032}
+EVAL_FINISHED 10 rows

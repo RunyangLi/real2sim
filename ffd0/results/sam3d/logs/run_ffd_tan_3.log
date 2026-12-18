@@ -1,0 +1,21 @@
+[monophysics] neohookean/TWISTED_PUZZLE cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.461, 'cd_raw': 31.691, 's_align': 1.517, 'iou_hold_gt': 0.0}
+[monophysics] neohookean/TWISTED_PUZZLE cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.549, 'cd_raw': 45.892, 's_align': 1.851, 'iou_hold_gt': 0.0}
+[monophysics] plasticine/LACING_SHEEP cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.012, 'cd_shape': 5.313, 'cd_raw': 23.536, 's_align': 1.186, 'iou_hold_gt': 0.017}
+[monophysics] plasticine/LACING_SHEEP cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 3.842, 'cd_raw': 80.866, 's_align': 1.597, 'iou_hold_gt': 0.0}
+[vid2sim] blocks cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.211}
+[vid2sim] blocks cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.311}
+[vid2sim] grandfather cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] grandfather cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] sofa cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+[vid2sim] sofa cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette_tangential', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.255}
+EVAL_FINISHED 10 rows

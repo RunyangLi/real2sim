@@ -1,0 +1,79 @@
+[monophysics] neohookean/BIRD_RATTLE cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.642, 'cd_shape': 2.926, 'cd_raw': 3.29, 's_align': 0.978, 'iou_hold_gt': 0.641}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.481, 'cd_shape': 3.058, 'cd_raw': 5.909, 's_align': 1.067, 'iou_hold_gt': 0.482}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.027, 'iou_hold_mask': 0.728, 'cd_shape': 2.583, 'cd_raw': 2.584, 's_align': 1.0, 'iou_hold_gt': 0.757}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.016, 'iou_hold_mask': 0.742, 'cd_shape': 2.24, 'cd_raw': 2.247, 's_align': 1.003, 'iou_hold_gt': 0.768}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 1.002, 'iou_hold_mask': 0.759, 'cd_shape': 2.291, 'cd_raw': 2.308, 's_align': 1.005, 'iou_hold_gt': 0.779}
+   {'init': 'sam3d', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.013, 'iou_hold_mask': 0.755, 'cd_shape': 1.669, 'cd_raw': 1.67, 's_align': 1.0, 'iou_hold_gt': 0.773}
+[monophysics] neohookean/BIRD_RATTLE cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.114, 'cd_shape': 5.185, 'cd_raw': 47.351, 's_align': 1.474, 'iou_hold_gt': 0.114}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.086, 'cd_shape': 3.991, 'cd_raw': 41.913, 's_align': 1.431, 'iou_hold_gt': 0.085}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.384, 'iou_hold_mask': 0.751, 'cd_shape': 2.733, 'cd_raw': 2.746, 's_align': 1.006, 'iou_hold_gt': 0.771}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.402, 'iou_hold_mask': 0.779, 'cd_shape': 2.416, 'cd_raw': 2.423, 's_align': 1.003, 'iou_hold_gt': 0.804}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 1.418, 'iou_hold_mask': 0.812, 'cd_shape': 1.873, 'cd_raw': 1.873, 's_align': 1.0, 'iou_hold_gt': 0.83}
+   {'init': 'sam3d_raw', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.067, 'iou_hold_mask': 0.79, 'cd_shape': 1.639, 'cd_raw': 1.641, 's_align': 0.999, 'iou_hold_gt': 0.799}
+[monophysics] neohookean/WHALE_WHISTLE_6PCS_SET cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.054, 'cd_shape': 4.282, 'cd_raw': 53.792, 's_align': 1.498, 'iou_hold_gt': 0.058}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.033, 'cd_shape': 3.696, 'cd_raw': 57.488, 's_align': 1.535, 'iou_hold_gt': 0.036}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.514, 'iou_hold_mask': 0.844, 'cd_shape': 1.922, 'cd_raw': 1.924, 's_align': 1.001, 'iou_hold_gt': 0.857}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.519, 'iou_hold_mask': 0.884, 'cd_shape': 1.496, 'cd_raw': 1.521, 's_align': 1.002, 'iou_hold_gt': 0.878}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 1.508, 'iou_hold_mask': 0.899, 'cd_shape': 1.316, 'cd_raw': 1.334, 's_align': 1.002, 'iou_hold_gt': 0.899}
+   {'init': 'sam3d', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.414, 'iou_hold_mask': 0.854, 'cd_shape': 0.964, 'cd_raw': 0.964, 's_align': 1.0, 'iou_hold_gt': 0.882}
+[monophysics] neohookean/WHALE_WHISTLE_6PCS_SET cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 8.619, 'cd_raw': 102.054, 's_align': 2.15, 'iou_hold_gt': 0.0}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 1.632, 'cd_raw': 88.722, 's_align': 1.936, 'iou_hold_gt': 0.0}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.968, 'iou_hold_mask': 0.899, 'cd_shape': 1.216, 'cd_raw': 1.251, 's_align': 1.003, 'iou_hold_gt': 0.913}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.992, 'iou_hold_mask': 0.934, 'cd_shape': 1.034, 'cd_raw': 1.041, 's_align': 1.001, 'iou_hold_gt': 0.935}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 1.995, 'iou_hold_mask': 0.941, 'cd_shape': 0.979, 'cd_raw': 0.993, 's_align': 1.002, 'iou_hold_gt': 0.949}
+   {'init': 'sam3d_raw', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.471, 'iou_hold_mask': 0.932, 'cd_shape': 0.607, 'cd_raw': 0.607, 's_align': 1.0, 'iou_hold_gt': 0.971}
+[monophysics] plasticine/MINI_EXCAVATOR cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.002, 'cd_shape': 1.824, 'cd_raw': 36.102, 's_align': 1.321, 'iou_hold_gt': 0.004}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.002, 'cd_shape': 1.773, 'cd_raw': 37.065, 's_align': 1.329, 'iou_hold_gt': 0.004}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.303, 'iou_hold_mask': 0.819, 'cd_shape': 1.284, 'cd_raw': 1.307, 's_align': 1.003, 'iou_hold_gt': 0.875}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.309, 'iou_hold_mask': 0.826, 'cd_shape': 1.286, 'cd_raw': 1.286, 's_align': 1.0, 'iou_hold_gt': 0.891}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 8, 's_total': 1.302, 'iou_hold_mask': 0.825, 'cd_shape': 1.281, 'cd_raw': 1.283, 's_align': 1.001, 'iou_hold_gt': 0.891}
+   {'init': 'sam3d', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.321, 'iou_hold_mask': 0.77, 'cd_shape': 1.012, 'cd_raw': 1.012, 's_align': 1.0, 'iou_hold_gt': 0.879}
+[monophysics] plasticine/MINI_EXCAVATOR cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 2.854, 'cd_raw': 70.679, 's_align': 1.668, 'iou_hold_gt': 0.0}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0, 'cd_shape': 2.0, 'cd_raw': 62.975, 's_align': 1.591, 'iou_hold_gt': 0.0}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 1.62, 'iou_hold_mask': 0.832, 'cd_shape': 1.207, 'cd_raw': 1.23, 's_align': 1.003, 'iou_hold_gt': 0.895}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 1.615, 'iou_hold_mask': 0.84, 'cd_shape': 1.195, 'cd_raw': 1.195, 's_align': 1.0, 'iou_hold_gt': 0.899}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 8, 's_total': 1.626, 'iou_hold_mask': 0.842, 'cd_shape': 1.206, 'cd_raw': 1.207, 's_align': 1.0, 'iou_hold_gt': 0.902}
+   {'init': 'sam3d_raw', 'condition': 'ffd_gt3d', 'n_views': 0, 's_total': 1.357, 'iou_hold_mask': 0.81, 'cd_shape': 0.977, 'cd_raw': 0.977, 's_align': 1.0, 'iou_hold_gt': 0.912}
+[vid2sim] bus cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.01}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.011}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.591, 'iou_hold_mask': 0.805}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.598, 'iou_hold_mask': 0.832}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.6, 'iou_hold_mask': 0.842}
+[vid2sim] bus cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.363}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.279}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.826, 'iou_hold_mask': 0.808}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.836, 'iou_hold_mask': 0.842}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.844, 'iou_hold_mask': 0.849}
+[vid2sim] leather cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.0}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.497, 'iou_hold_mask': 0.882}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.493, 'iou_hold_mask': 0.897}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.492, 'iou_hold_mask': 0.892}
+[vid2sim] leather cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.279}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.578}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.868, 'iou_hold_mask': 0.84}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.901, 'iou_hold_mask': 0.894}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.928, 'iou_hold_mask': 0.892}
+[vid2sim] turtle cam00 gaussians_cam.ply
+   {'init': 'sam3d', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.0}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.0}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.572, 'iou_hold_mask': 0.814}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.576, 'iou_hold_mask': 0.834}
+   {'init': 'sam3d', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.577, 'iou_hold_mask': 0.852}
+[vid2sim] turtle cam00 gaussians_cam_raw.ply
+   {'init': 'sam3d_raw', 'condition': 'init', 'n_views': 0, 's_total': 1.0, 'iou_hold_mask': 0.222}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 1, 's_total': 1.0, 'iou_hold_mask': 0.158}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 3, 's_total': 0.788, 'iou_hold_mask': 0.825}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 5, 's_total': 0.797, 'iou_hold_mask': 0.842}
+   {'init': 'sam3d_raw', 'condition': 'ffd_silhouette', 'n_views': 10, 's_total': 0.806, 'iou_hold_mask': 0.867}
+EVAL_FINISHED 66 rows
