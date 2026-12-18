@@ -32,7 +32,7 @@ PAD = 96  # 画面外一圈视为“未知”，点落在那里不算违反轮�
 
 # ----------------------------------------------------------------------------- 网格
 def voxel_tet_mesh(P, h, close=1, min_cells=8, fill=True, sub=1, w_min=0.1):
-    """点云 P（表面点或体内点都行）→ 体素占据 → 四面体网格。返回 dict(nodes, tets, tet_w, lo, h, occ, nid)。
+    """点云 P（表面点或体内点都行）→ 体素占据 → 四面体网格。返回 dict(nodes, tets, tet_w, lo, h, occ, nid, occ_fine, sub)。
     fill=False：不填内部空洞（P 是实心物体的体内粒子时用，免得把真实的空腔填上）。
     sub>1：先在 h/sub 的细格子上判占据，粗体素的“填充率”= 被占的细格子比例；tet_w 是每个四面体的填充率，
            仿真时质量和刚度都乘它（细长的零件不会被粗体素算成实心大块）。"""
@@ -58,6 +58,7 @@ def voxel_tet_mesh(P, h, close=1, min_cells=8, fill=True, sub=1, w_min=0.1):
             occf = ndi.binary_closing(occf, structure=st, iterations=close)
         frac = blocks(occf).mean((1, 3, 5))
         occ = frac > 0
+        fine = occf
     lab, nl = ndi.label(occ)
     if nl > 1:  # 去掉零碎的小块
         sizes = ndi.sum(occ, lab, range(1, nl + 1))
@@ -79,7 +80,8 @@ def voxel_tet_mesh(P, h, close=1, min_cells=8, fill=True, sub=1, w_min=0.1):
             t = t[:, [0, 1, 3, 2]]
         tets.append(t)
     tet_w = np.tile(np.maximum(frac[tuple(cells.T)], w_min), 6)
-    return dict(nodes=lo + h * uniq, tets=np.concatenate(tets), tet_w=tet_w, lo=lo, h=h, occ=occ, nid=nid)
+    occ_fine = fine & np.repeat(np.repeat(np.repeat(occ, sub, 0), sub, 1), sub, 2)       # 细格子上的实心占据（MPM 版用它撒粒子）
+    return dict(nodes=lo + h * uniq, tets=np.concatenate(tets), tet_w=tet_w, lo=lo, h=h, occ=occ, nid=nid, occ_fine=occ_fine, sub=sub)
 
 
 def embed(Q, mesh):
@@ -239,6 +241,83 @@ def make_obs(masks, rng, n_q=250):
         qs.append(np.stack([xs[sel], ys[sel]], 1).astype(float))
         s2.append(float(m.sum()))
     return dict(dt=jnp.asarray(np.stack(dts)), q=jnp.asarray(np.stack(qs)), s2=jnp.asarray(np.array(s2)), shape=masks[0].shape)
+
+
+def estimate_flow(images, masks, fb_tol=1.5):
+    """相邻帧的光流（第 t−1 帧 → 第 t 帧），用 OpenCV 的 DIS 估。images：灰度图序列（uint8）；masks：对应的掩码。
+    返回 (flow (T,H,W,2)，valid (T,H,W))：flow[t] 定义在第 t−1 帧的像素上（flow[0] 全 0）；
+    valid[t] = 在第 t−1 帧的掩码里（往里缩 2 像素），而且前向、后向光流互相对得上（差 < fb_tol 像素）。"""
+    import cv2
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    T, (H, W) = len(images), images[0].shape
+    gx, gy = np.meshgrid(np.arange(W, dtype=np.float32), np.arange(H, dtype=np.float32))
+    flow, valid = np.zeros((T, H, W, 2), np.float32), np.zeros((T, H, W), np.float32)
+    for t in range(1, T):
+        f = dis.calc(images[t - 1], images[t], None)
+        b = dis.calc(images[t], images[t - 1], None)
+        bw = np.stack([cv2.remap(b[..., d], gx + f[..., 0], gy + f[..., 1], cv2.INTER_LINEAR) for d in range(2)], -1)
+        inside = ndi.binary_erosion(masks[t - 1], iterations=2)
+        flow[t], valid[t] = f, (inside & (np.linalg.norm(f + bw, axis=-1) < fb_tol)).astype(np.float32)
+    return flow, valid
+
+
+def oracle_flow(surf_frames, K, w2c, masks, cell=4, tol=0.03):
+    """“完全准”的光流（上限对照用）：由真值表面点的轨迹直接算。surf_frames：每帧同一批表面点（世界坐标）。
+    每帧取朝相机这一面的点（粗的深度缓冲），它们的像素位移用最近邻铺满掩码。返回格式同 estimate_flow。"""
+    T, (H, W) = len(surf_frames), masks[0].shape
+    proj = []
+    for S in surf_frames:
+        Xc = S @ w2c[:3, :3].T + w2c[:3, 3]
+        proj.append((np.stack([K[0, 0] * Xc[:, 0] / Xc[:, 2] + K[0, 2], K[1, 1] * Xc[:, 1] / Xc[:, 2] + K[1, 2]], 1), Xc[:, 2]))
+    flow, valid = np.zeros((T, H, W, 2), np.float32), np.zeros((T, H, W), np.float32)
+    for t in range(1, T):
+        (uva, za), (uvb, _) = proj[t - 1], proj[t]
+        c = np.floor(uva / cell).astype(int)
+        ok = (c[:, 0] >= 0) & (c[:, 1] >= 0) & (c[:, 0] < W // cell) & (c[:, 1] < H // cell)
+        zb = np.full((H // cell, W // cell), np.inf)
+        np.minimum.at(zb, (c[ok, 1], c[ok, 0]), za[ok])
+        vis = ok.copy()
+        vis[ok] = za[ok] <= zb[c[ok, 1], c[ok, 0]] * (1 + tol)
+        ys, xs = np.nonzero(masks[t - 1])
+        if vis.sum() < 10 or len(xs) == 0:
+            continue
+        nn = cKDTree(uva[vis]).query(np.stack([xs, ys], 1).astype(float))[1]
+        flow[t][ys, xs] = (uvb - uva)[vis][nn]
+        valid[t] = masks[t - 1]
+    return flow, valid
+
+
+def add_flow(obs, flow, valid, w_flow=1.0):
+    """把光流观测放进 obs（make_obs 的输出）。之后的损失函数看到 obs 里有 "flow" 就会加上 w_flow × 光流项。"""
+    obs = dict(obs)
+    obs["flow"], obs["fvalid"], obs["w_flow"] = jnp.asarray(np.asarray(flow, float)), jnp.asarray(np.asarray(valid, float)), float(w_flow)
+    return obs
+
+
+def flow_loss(uv, z, obs, wf, cell=8, tol=0.03, delta=3.0):
+    """光流损失（相邻帧）。uv (T,P,2)、z (T,P)：表面点投影到参考相机的像素和深度。
+    对每个 t ≥ 1：点在两帧之间的像素位移 uv[t] − uv[t−1]，和观测光流在 uv[t−1] 处的值比（Huber，3 像素以外按线性算）。
+    只算第 t−1 帧里朝相机这一面的点（粗的深度缓冲，不参与求导），并乘上观测光流在那里的可信度。
+    和轮廓损失一样除以掩码面积，所以两项的量纲相同。返回 (加权平均, 每帧的值)。"""
+    flow, fvalid = obs["flow"], obs["fvalid"]
+    H, W = flow.shape[1], flow.shape[2]
+    Hc, Wc = H // cell, W // cell
+
+    def one(uv_a, z_a, uv_b, f_t, v_t, s2_a):
+        cx = jnp.clip(jnp.floor(uv_a[:, 0] / cell).astype(int), 0, Wc - 1)
+        cy = jnp.clip(jnp.floor(uv_a[:, 1] / cell).astype(int), 0, Hc - 1)
+        zb = jnp.full((Hc, Wc), jnp.inf).at[cy, cx].min(z_a)
+        coords = [uv_a[:, 1], uv_a[:, 0]]
+        w = (z_a <= zb[cy, cx] * (1.0 + tol)) * jmap(v_t, coords, order=1, mode="constant", cval=0.0)
+        tgt = jnp.stack([jmap(f_t[..., 0], coords, order=1, mode="nearest"), jmap(f_t[..., 1], coords, order=1, mode="nearest")], 1)
+        w, tgt = jax.lax.stop_gradient(w), jax.lax.stop_gradient(tgt)
+        e = jnp.sqrt(jnp.sum((uv_b - uv_a - tgt) ** 2, 1) + 1e-12)
+        hub = jnp.where(e < delta, e * e, 2.0 * delta * e - delta * delta)
+        return jnp.sum(w * hub) / (jnp.sum(w) + 1e-6) / s2_a
+
+    per = jax.vmap(one)(uv[:-1], z[:-1], uv[1:], flow[1:], fvalid[1:], obs["s2"][:-1])
+    per = jnp.concatenate([jnp.zeros(1), per])
+    return jnp.sum(wf[1:] * per[1:]) / jnp.maximum(jnp.sum(wf[1:]), 1.0), per
 
 
 def silhouette_loss(uv, obs, wf, tau=2.5):

@@ -4,6 +4,7 @@
 每个物体输出到 <out>/<材料>__<物体>/：
   camera.json、metadata.json          原样拷贝（相机；真值 E、ν、初速度、重力、地面）
   masks/<相机>_<帧>.png               原样拷贝（0 字节的坏文件跳过）
+  images/000_<帧>.png                 参考相机（相机 0）的 RGB 帧，原样拷贝（估光流用）
   surf_<帧>.ply                       真值粒子里的表面粒子（第 0 帧判定，之后每帧取同一批粒子，所以逐点对应）
   vol_000.ply                         第 0 帧全部粒子的随机抽样（建体素网格用）
 
@@ -49,6 +50,11 @@ def main():
                     shutil.copy(os.path.join(d, fn), os.path.join(o, fn))
             for m in masks:
                 shutil.copy(m, os.path.join(o, "masks", os.path.basename(m)))
+            imgs = sorted(glob.glob(os.path.join(d, "images", "000_*.png")))     # 参考相机（相机 0）的 RGB 帧：估光流用
+            if imgs:
+                os.makedirs(os.path.join(o, "images"), exist_ok=True)
+                for im in imgs:
+                    shutil.copy(im, os.path.join(o, "images", os.path.basename(im)))
             P0 = F.read_ply_xyz(frames[0])
             si = F.surface_idx(P0)
             si = si[rng.choice(len(si), min(a.n_surf, len(si)), replace=False)]

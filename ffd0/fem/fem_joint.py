@@ -16,7 +16,8 @@
   - MPM 粒子 → 四面体网格 FEM（稳定 Neo-Hookean，显式积分，罚函数接触）
   - 逐粒子位置 → 网格节点上的 FFD 控制点（和 ffd0 的静态版同一个公式）
   - 原代码的损失有四项、权重都是 1：α 图 L1、Sinkhorn 轮廓、光流（SEA-RAFT）、粒子分布正则（w_img = 0）；
-    这里只用一项轮廓损失：包含项 + 覆盖项（点集对掩码，和 ffd0 的静态版相同）。没有用光流。
+    这里的轮廓损失是包含项 + 覆盖项（点集对掩码，和 ffd0 的静态版相同）；光流项可选（--flow，见 fem_ffd.flow_loss）：
+    只用相邻帧的光流，光流用 OpenCV 的 DIS 估（原代码用 SEA-RAFT，还多一项“第 0 帧到第 t 帧”的光流）。
   - 原代码的粒子体积自适应、按重要性搬运粒子（MCMC）、外观优化，这里都没有。
 """
 import numpy as np
@@ -153,6 +154,10 @@ class JointProblem:
     def surface(self, nodes):
         return np.einsum("pk,pkd->pd", self.surf_w, np.asarray(nodes)[self.surf_idx])
 
+    def frame_surface(self, x):
+        """rollout 返回的一帧 → 这一帧的表面点（FEM：节点位置 → 嵌入的表面点；MPM 版直接就是表面点）。"""
+        return self.surface(x)
+
     def feasible_scale(self, s, D, n):
         """原代码 feasible_scene_scale：不让任何表面点在第 0 帧落到地面以下的最大尺度（没有约束时返回 None）。"""
         Pw = self.to_world(self.surface(self.rest_c(s, D, n)))
@@ -204,7 +209,8 @@ class JointProblem:
     def loss_fn(self, n, obs, n_sub, lam_s=0.0005, lam_m=0.0001):
         """f(s, D, log10E, x_nu, v0, wf) → ((loss, (data, 每帧损失, 每帧最低高度)), 梯度)。"""
         n_frames = int(obs["dt"].shape[0])
-        key = (n, n_frames, n_sub)
+        w_flow = float(obs.get("w_flow", 0.0)) if "flow" in obs else 0.0       # obs 里有光流观测就加上光流项
+        key = (n, n_frames, n_sub, w_flow)
         if key in self._losses:
             return self._losses[key]
         X0, Wn = jnp.asarray(self.nodes_c), jnp.asarray(self.W(n))
@@ -226,6 +232,8 @@ class JointProblem:
             pc = sp @ Rv.T + tv
             uv = jnp.stack([K[0, 0] * pc[..., 0] / pc[..., 2] + K[0, 2], K[1, 1] * pc[..., 1] / pc[..., 2] + K[1, 2]], -1)
             data, per = FE.silhouette_loss(uv, obs, wf)
+            if w_flow > 0:
+                data = data + w_flow * FE.flow_loss(uv, pc[..., 2], obs, wf)[0]
             dE = D[Eg[:, 0]] - D[Eg[:, 1]]
             return data + cs * jnp.sum(dE * dE) + cm * jnp.sum(D * D), (data, per, hmin)
 
@@ -262,6 +270,7 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
     v0 = np.array(init.get("v0", (0.0, 0.0, 0.0)), float)
     n = 2
     D = np.zeros((8, 3))
+    levels = getattr(prob, "N_SUB_LEVELS", N_SUB_LEVELS)        # 子步数的档位（FEM 和 MPM 各有一套）
     aD, a_s, aE, anu, av = Adam(D.shape), Adam(()), Adam(()), Adam(()), Adam((3,))
     hist = []
     stopped = None
@@ -283,9 +292,9 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
             (val, (data, per, hmin)), g = prob.loss_fn(n, obs, n_sub)(s, jnp.asarray(D), l10E, xnu, jnp.asarray(v0), wf)
             gs, gD, gE, gnu, gv = float(g[0]), np.asarray(g[1]), float(g[2]), float(g[3]), np.asarray(g[4])
             ok = bool(np.isfinite(float(val)) and np.isfinite([gs, gE, gnu]).all() and np.isfinite(gD).all() and np.isfinite(gv).all())
-            if ok or n_sub >= N_SUB_LEVELS[-1]:
+            if ok or n_sub >= levels[-1]:
                 break
-            n_sub = next(v for v in N_SUB_LEVELS if v > n_sub)
+            n_sub = next(v for v in levels if v > n_sub)
             if log:
                 log(f"  it {i+1}: 发散，子步数加到 {n_sub} 重试")
         hmin = np.asarray(hmin)

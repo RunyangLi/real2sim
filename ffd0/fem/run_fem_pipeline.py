@@ -58,6 +58,11 @@ def main():
     ap.add_argument("--n_iters", type=int, default=FJ.ORIG["n_iters"])
     ap.add_argument("--n_train", type=int, default=FJ.ORIG["n_frames"])
     ap.add_argument("--ref_cam", type=int, default=0)
+    ap.add_argument("--sim", choices=["fem", "mpm"], default="fem", help="动力学用 FEM 还是 MPM（几何都是网格 + 节点 + FFD）")
+    ap.add_argument("--n_particles", type=int, default=8000, help="--sim mpm 时的粒子数（大约）")
+    ap.add_argument("--flow", choices=["none", "dis", "oracle"], default="none",
+                    help="光流损失：none 不用；dis 用 OpenCV DIS 从 <inp>/images 里参考相机的 RGB 帧估；oracle 用真值轨迹算出的光流（上限对照）")
+    ap.add_argument("--w_flow", type=float, default=1.0)
     ap.add_argument("--contact", default="", help='接触参数的 JSON，覆盖 fem_joint.CONTACT，例如 \'{"zeta_c":0.1}\'')
     ap.add_argument("--fix_phys", action="store_true", help="材料参数固定在真值（只辨识几何和初速度）")
     ap.add_argument("--max_minutes", type=float, default=None, help="辨识阶段最多跑多少分钟，超时就用当时的参数评测")
@@ -98,16 +103,22 @@ def main():
     # ---------------- 真值网格（twin 视频、geom=gt 都要用）----------------
     gmesh = FE.voxel_tet_mesh(to_cam(F.read_ply_xyz(os.path.join(a.inp, "vol_000.ply"))), L / a.nv, close=0, fill=False, sub=a.sub)
     gidx, gw = FE.embed(Gc0, gmesh)
-    gprob = FJ.JointProblem(gmesh["nodes"], gmesh["tets"], gidx, gw, c2w, K, z_ground, seed=1, gravity=gravity, contact=contact, tet_w=gmesh["tet_w"])
+    if a.sim == "mpm":      # 真值几何的粒子：数据集第 0 帧的粒子抽稀，嵌进网格
+        import mpm_joint as MJ
+        Problem = MJ.MPMProblem
+        gkw = dict(mat=MJ.material_points(gmesh, a.n_particles, pts=to_cam(F.read_ply_xyz(os.path.join(a.inp, "vol_000.ply"))), volume=meta["total_volume"]))
+    else:
+        Problem, gkw = FJ.JointProblem, {}
+    gprob = Problem(gmesh["nodes"], gmesh["tets"], gidx, gw, c2w, K, z_ground, seed=1, gravity=gravity, contact=contact, tet_w=gmesh["tet_w"], **gkw)
     D8 = np.zeros((8, 3))
 
     # ---------------- 观测和评测用的真值 ----------------
     eval_cams = [ci for ci in cams if ci != a.ref_cam]
     if a.video == "twin":
         xs_gt, ns = gprob.rollout(1.0, D8, 2, gt["E"], gt["nu"], gt["v0"], T_all)
-        surf_ref = [gprob.surface(x) for x in xs_gt]                        # 每帧的真值表面（世界坐标）
+        surf_ref = [gprob.frame_surface(x) for x in xs_gt]                  # 每帧的真值表面（世界坐标）
         mask_of = lambda ci, k: FE.render_mask(FE.project_np(surf_ref[k], cams[ci][0], np.linalg.inv(cams[ci][1])), (H, Wd))
-        log(f"twin：真值视频由 FEM 仿出（{len(gmesh['nodes'])} 节点，{len(gmesh['tets'])} 四面体，子步 {ns}）")
+        log(f"twin：真值视频由 {a.sim.upper()} 仿出（{len(gmesh['nodes'])} 节点，{len(gmesh['tets'])} 四面体，子步 {ns}）")
     else:
         surf_ref = surf_gt
         mask_of = lambda ci, k: read_mask(os.path.join(a.inp, "masks", f"{ci:03d}_{k:03d}.png"))
@@ -115,17 +126,29 @@ def main():
     if any(m is None for m in train_masks):
         log("参考相机的训练帧里有坏掩码，退出"); sys.exit(2)
     obs = FE.make_obs(train_masks, np.random.default_rng(0))
+    if a.flow != "none":
+        if a.flow == "dis" and a.video == "dataset":
+            import cv2
+            imgs = [cv2.imread(os.path.join(a.inp, "images", f"{a.ref_cam:03d}_{k:03d}.png"), cv2.IMREAD_GRAYSCALE) for k in range(T)]
+            if any(im is None for im in imgs):
+                log(f"找不到 {a.inp}/images 里参考相机的 RGB 帧，退出"); sys.exit(2)
+            flow, fvalid = FE.estimate_flow(imgs, train_masks)
+        else:                # 孪生视频没有 RGB 画面，只能用由真值轨迹算的光流
+            flow, fvalid = FE.oracle_flow(surf_ref[:T], K, w2c, train_masks)
+        obs = FE.add_flow(obs, flow, fvalid, a.w_flow)
+        log(f"光流（{a.flow}）：相邻帧，可信像素占掩码的比例（各帧平均）{float(np.mean([fvalid[k].sum() / max(train_masks[k - 1].sum(), 1) for k in range(1, T)])):.2f}，权重 {a.w_flow}")
 
     # ---------------- 待辨识的几何 ----------------
     if a.geom == "gt":
-        prob = FJ.JointProblem(gmesh["nodes"], gmesh["tets"], gidx, gw, c2w, K, z_ground, seed=2, gravity=gravity, contact=contact, tet_w=gmesh["tet_w"])
+        prob = Problem(gmesh["nodes"], gmesh["tets"], gidx, gw, c2w, K, z_ground, seed=2, gravity=gravity, contact=contact, tet_w=gmesh["tet_w"], **gkw)
     else:
         Ic = to_cam(F.read_ply_xyz(a.init_ply))
         emesh = FE.voxel_tet_mesh(Ic, float(np.linalg.norm(Ic.max(0) - Ic.min(0))) / a.nv, sub=a.sub)
         Is = Ic[FE.surface_idx(Ic)]
         eidx, ew = FE.embed(Is, emesh)
-        prob = FJ.JointProblem(emesh["nodes"], emesh["tets"], eidx, ew, c2w, K, z_ground, seed=2, gravity=gravity, contact=contact, tet_w=emesh["tet_w"])
-    log(f"待辨识网格：{len(prob.nodes_c)} 节点，{len(prob.tets)} 四面体，{len(prob.surf_idx)} 个嵌入表面点")
+        ekw = dict(mat=MJ.material_points(emesh, a.n_particles)) if a.sim == "mpm" else {}      # SAM 3D 几何的粒子：网格细格子占据里的规则点阵
+        prob = Problem(emesh["nodes"], emesh["tets"], eidx, ew, c2w, K, z_ground, seed=2, gravity=gravity, contact=contact, tet_w=emesh["tet_w"], **ekw)
+    log(f"待辨识网格：{len(prob.nodes_c)} 节点，{len(prob.tets)} 四面体，{len(prob.surf_idx)} 个嵌入表面点" + (f"；MPM 粒子 {prob.n_particles} 个，网格间距 {prob.dx0:.4f}，窗口 {prob.G}³" if a.sim == "mpm" else ""))
 
     # ---------------- 联合辨识 ----------------
     init = dict(log10E=np.log10(gt["E"]), nu=gt["nu"]) if a.fix_phys else None
@@ -144,7 +167,7 @@ def main():
     gm = FE.geometry_metrics(S0, Gc0, L)
     xs, ns = prob.rollout(r["s"], r["D"], r["n"], r["E"], r["nu"], r["v0"], T_all)
     finite = bool(np.isfinite(xs).all())
-    surf_est = [prob.surface(x) for x in xs]
+    surf_est = [prob.frame_surface(x) for x in xs]
     cd = [100 * FE.chamfer(se[::2], sg[::2]) / L if finite else np.nan for se, sg in zip(surf_est, surf_ref)]
     ious = {}
     for ci in [a.ref_cam] + eval_cams:
@@ -155,7 +178,7 @@ def main():
             row.append(np.nan if (mg is None or not finite) else iou(FE.render_mask(FE.project_np(surf_est[k], Kc, wc), (H, Wd)), mg))
         ious[ci] = row
     nov = np.array([ious[ci] for ci in eval_cams])
-    m = dict(object=name, video=a.video, geom=a.geom, opt_geom=a.opt_geom, fix_phys=bool(a.fix_phys),
+    m = dict(object=name, video=a.video, geom=a.geom, opt_geom=a.opt_geom, sim=a.sim, flow=a.flow, w_flow=a.w_flow if a.flow != "none" else 0.0, fix_phys=bool(a.fix_phys),
              E_fit=r["E"], E_true=gt["E"], log10E_err=float(np.log10(r["E"]) - np.log10(gt["E"])), nu_fit=r["nu"], nu_true=gt["nu"], nu_err=float(r["nu"] - gt["nu"]),
              v0_fit=np.asarray(r["v0"]).tolist(), v0_true=gt["v0"].tolist(), v0_err=float(np.linalg.norm(np.asarray(r["v0"]) * r["s"] - gt["v0"])),
              s_fit=r["s"], cd_raw=gm["cd_raw"], cd_shape=gm["cd_shape"], s_align=gm["s_align"],
