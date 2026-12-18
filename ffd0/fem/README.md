@@ -165,7 +165,13 @@ python make_fem_figures.py --metrics ../results/fem/fem_pipeline_metrics.csv \
 
 # 5) 前向对照（FEM 对数据集）
 python forward_check.py --inp_root <fem_inputs> --out ../results/fem/fem_forward_check.csv
+
+# 6) 对比视频：原视频 / 辨识前 / 辨识后，每个物体一段（还要 opencv-python 和 ffmpeg）
+python make_comparison_video.py --inputs <fem_inputs> --runs <输出目录> --init_root <ffd_sam3d> \
+    --mono_root "<MonoPhysics Dataset>" --metrics ../results/fem/fem_pipeline_metrics.csv --out fem_comparison.mp4
 ```
+
+对比视频里，“辨识前”是 SAM 3D 几何加优化的起点参数（E = 1e5 Pa、ν = 0.25、初速度 0）仿出来的；“辨识后”是“尺度 + FFD + 物理一起调”那次运行的参数仿出来的。脚本会把重新仿出来的轨迹和那次运行存下的几帧核对一遍。视频里有数据集的原始画面，所以没有放进公开仓库。
 
 `run_fem_pipeline.py` 的主要选项：`--video dataset|twin`，`--geom sam3d|gt`，`--opt_geom none|scale|ffd`，`--nv`（体素数，默认 12），`--n_iters`（默认 250），`--n_train`（默认 16），`--max_minutes`（到时间就停，按当时的参数评测），`--fix_phys`（物理固定在真值，只调几何）。
 
@@ -183,6 +189,7 @@ fem/
 ├── collect_results.py      把各次运行汇总成两张表
 ├── make_fem_figures.py     画图 6、7、8，写汇总表
 ├── forward_check.py        前向对照：真值参数下 FEM 对数据集轨迹
+├── make_comparison_video.py  对比视频：原视频 / 辨识前 / 辨识后
 ├── run_fem_geometry.py     最早的一版实验（自定义场景、整段网格搜尺度），已被上面的流程取代，留作记录
 └── run_all_cloud.sh        同上
 ```
