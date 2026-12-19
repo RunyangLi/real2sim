@@ -4,7 +4,7 @@
 （[daniel03c1/MonoPhysics](https://github.com/daniel03c1/MonoPhysics)，提交 `ea780e0`），
 损失、MPM、外观优化、评测都原样不动，只改一处：粒子位置怎么参数化。
 
-状态：代码和本地自检已完成；云电脑上的实验还没跑，结果跑完后补在这里。
+状态（12 月 19 日）：环境搭好，官方代码原样跑通了一个场景，这处改动在 GPU 上检验过；两轮实验在云电脑上排队运行中，结果跑完后补在这里。
 
 ## 改了什么
 
@@ -39,7 +39,10 @@
 | `tests/test_mesh_ffd_torch.py` | 自检（PyTorch，CPU 即可）：按 `GaussianModel` 里的写法走优化步 |
 | `setup_cloud.sh` | 照官方 README 搭环境；官方代码一份原样、一份打补丁 |
 | `run_arms.sh` | 跑各个臂 |
+| `run_rounds.sh` | 两轮实验的队列（一次跑一个，可中断后接着跑） |
 | `collect.py` | 把结果汇成表 |
+| `compare_logs.py` | 逐次迭代比较几次运行的日志 |
+| `env_check.py` | 环境自检 |
 | `LICENSE_MonoPhysics.md` | 官方代码的许可证原文 |
 
 补丁里带有官方代码的少量上下文行，按官方许可证（仅限研究和非商业用途）发布，许可证原文见 `LICENSE_MonoPhysics.md`。官方代码本身不在这个仓库里。
@@ -49,8 +52,7 @@
 ```bash
 bash setup_cloud.sh                                    # 环境 + 官方代码 + 打补丁的副本 + 自检
 OBJS="CHICKEN_NESTING" CAMS="0" ARMS="orig" bash run_arms.sh      # 官方原样跑一个场景
-CAMS="0" ARMS="orig freeze ffd" bash run_arms.sh                  # 第一轮
-CAMS="2 5 7 10" ARMS="orig ffd" bash run_arms.sh                  # 第二轮
+bash run_rounds.sh                                                # 第一轮 + 重复运行 + 第二轮，依次跑
 python collect.py --out_root ~/vx/mono/out --dst ~/vx/mono/results
 ```
 
@@ -89,4 +91,57 @@ python inv_problem.py -c config/jukebox/neohookean.json -s <数据集>/<场景> 
 | 升阶前后粒子位置的变化 / 对角线 | 2e-7 |
 | 可达目标的拟合：损失 结束 / 开始 | 1.6e-4 |
 
-还没做的检查（要 GPU）：`--mesh_ffd --ffd_lr 0` 和官方 `--freeze_geometry` 的结果逐数对比。
+## 在 GPU 上的检验（云电脑，RTX 5880 Ada 48 GB）
+
+原计划是“格点学习率为 0 时，结果和官方 `--freeze_geometry` 逐数相同”。做不到：**官方代码本身不可复现**，
+同一条 `--freeze_geometry` 命令跑两次，从第 1 次迭代起打印出的数字就不同。所以改成下面两项，
+都用缩短的运行（CHICKEN_NESTING、0 号相机、40 次迭代、第 20 次迭代起用满 16 帧）。
+
+1. 粒子有没有动（确定性的检验）。运行结束时保存的粒子位置里含有各自优化出的整体缩放，
+   所以先去掉“绕质心的均匀缩放 + 平移”再比。物体尺寸约 1。
+
+| 和官方冻结运行（第 2 次）比 | 去掉缩放和平移后的最大差 |
+|---|---|
+| 官方冻结，第 1 次 | 5.9e-7 |
+| 官方冻结，第 3 次 | 5.7e-7 |
+| 网格 + FFD，格点学习率 0 | 5.9e-7 |
+| 网格 + FFD，格点学习率 0.001（真正优化） | 2.2e-2 |
+
+   学习率为 0 时粒子和官方冻结的粒子只差 float32 的舍入，保存下来的格点偏移和节点位移都正好是 0。
+
+2. 逐次迭代打印的量，40 次迭代里的最大差：
+
+| 比较 | log E | ν | 整体缩放 | IoU |
+|---|---|---|---|---|
+| 官方冻结 第 1 次 对 第 2 次 | 0.037 | 0.008 | 0.011 | 0.019 |
+| 官方冻结 第 2 次 对 第 3 次 | 0.010 | 0.003 | 0.012 | 0.008 |
+| 学习率 0 的网格 + FFD 对 官方冻结第 2 次 | 0.015 | 0.002 | 0.006 | 0.012 |
+| 学习率 0 的网格 + FFD 对 官方冻结第 3 次 | 0.011 | 0.002 | 0.009 | 0.010 |
+
+   落在官方两次运行之间的差异范围内。检验用的脚本：`compare_logs.py`。
+
+因为官方代码两次运行之间本来就有差异，正式实验里给两个物体各加了一次重复运行（`orig_r2`、`ffd_r2`），
+用来估计这个差异有多大；各臂之间的差别要和它比。
+
+## 环境和官方 README 不一样的地方
+
+- conda 的 `cuda-toolkit 12.8` 带来的编译器是 gcc 14，官方子模块 `diff_pixel_coords` 的头文件缺 `<cstdint>`，编译报错。
+  没改官方源码，只在编译时加了 `-include cstdint`（见 `setup_cloud.sh` 的 `subs` 阶段）。
+- 官方评测最后一步用 `ffmpeg` 合成视频，README 没提；机器上没有，用 `imageio-ffmpeg` 自带的静态版。
+- pytorch3d 取的是当天的主分支（`47f40e3`），README 也没有固定版本。
+- 版本：torch 2.7.1+cu128、gsplat 1.4.0、pytorch3d 0.7.9、taichi 1.4.0、numpy 2.2.6。
+- 官方代码把 Taichi 的显存占用写死为 60%（一个进程约 33 GB），一块 48 GB 的卡一次只能跑一个，所以实验是排队依次跑的。
+
+## 官方代码原样跑一个场景
+
+CHICKEN_NESTING、0 号相机、`config/jukebox/neohookean.json`，代码一个字没改：
+
+| 量 | 这次运行 | 真值 |
+|---|---|---|
+| E | 15120 Pa | 9907 Pa（log10 误差 0.18） |
+| ν | 0.378 | 0.398（误差 0.019） |
+| 初速度误差 | 0.042 | |
+| 同相机未来帧 PSNR / SSIM / LPIPS | 20.9 / 0.913 / 0.141 | |
+| 未来帧 CD / EMD | 22.2 / 0.169 | |
+
+训练 22 分钟，加上载入和评测约 27 分钟。原文表里 25 次运行的中位数是 log E 0.31、ν 0.07、PSNR 21.1、CD 24，这一次在同一个量级上。
