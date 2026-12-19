@@ -26,6 +26,7 @@ JOBS=${JOBS:-1}
 PROXY=${PROXY:-http://127.0.0.1:7890}
 EXTRA=${EXTRA:-}            # 额外参数，原样传给 inv_problem.py（只用于检验时缩短迭代）
 export ROOT ENVN DATA INIT OUT CFG ARMS PROXY EXTRA
+export PATH=$ROOT/bin:$PATH   # ffmpeg（见 setup_cloud.sh 的 ffmpeg 阶段）
 [ -n "${MEMFRAC:-}" ] && export TI_DEVICE_MEMORY_FRACTION=$MEMFRAC   # 并行时每个进程占的显存比例（官方代码写的是 0.6）
 mkdir -p "$OUT/logs"
 

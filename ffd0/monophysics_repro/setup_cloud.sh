@@ -5,7 +5,7 @@
 #   bash setup_cloud.sh              # 全部阶段；做完的会跳过
 #   bash setup_cloud.sh torch check  # 只做指定阶段
 #
-# 阶段：env cuda torch repos p3d gsplat deps subs patch check
+# 阶段：env cuda torch repos p3d gsplat deps subs ffmpeg patch check
 # 结果：$ROOT/MonoPhysics（官方原样）、$ROOT/MonoPhysics_ffd（官方 + 补丁）、conda 环境 $ENVN
 set -o pipefail   # 不加 -u：conda activate 的脚本里有未定义变量
 ROOT=${ROOT:-$HOME/vx/mono}
@@ -28,7 +28,7 @@ gclone() { local n dst="${@: -1}"; for n in 1 2 3 4; do px git clone "$@" && ret
 say()  { echo; echo "=== [$1] $(date '+%F %T')"; }
 fail() { echo "STAGE_FAILED $1"; exit 1; }
 
-STAGES=${*:-env cuda torch repos p3d gsplat deps subs patch check}
+STAGES=${*:-env cuda torch repos p3d gsplat deps subs ffmpeg patch check}
 for st in $STAGES; do
   say "$st"
   case $st in
@@ -77,6 +77,13 @@ for st in $STAGES; do
       export NVCC_APPEND_FLAGS="-include cstdint" CXXFLAGS="${CXXFLAGS:-} -include cstdint" CFLAGS="${CFLAGS:-} -include cstdint"
       python -c "import knn" 2>/dev/null && echo "knn ok" || pipi "$CODE/submodules/knn" --no-build-isolation || fail subs
       python -c "import diff_pixel_coords" 2>/dev/null && echo "diff_pixel_coords ok" || pipi "$CODE/submodules/diff_pixel_coords" --no-build-isolation || fail subs ;;
+    ffmpeg) # 官方评测最后要用 ffmpeg 合成视频，README 没提；机器上没有，就用 imageio-ffmpeg 自带的静态版
+      conda activate "$ENVN"; mkdir -p "$ROOT/bin"
+      if command -v ffmpeg >/dev/null; then echo "ffmpeg on PATH: $(command -v ffmpeg)"; else
+        pipi imageio-ffmpeg || fail ffmpeg
+        ln -sf "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" "$ROOT/bin/ffmpeg"
+      fi
+      PATH=$ROOT/bin:$PATH ffmpeg -version | head -1 || fail ffmpeg ;;
     patch)  # 打补丁的副本：官方同一提交的另一份工作区 + mesh_ffd.patch + lib/mesh_ffd.py
       if [ ! -d "$FFD" ]; then git -C "$CODE" worktree add -q --detach "$FFD" "$COMMIT" || fail patch; fi
       if ! grep -q "mesh_ffd" "$FFD/inv_problem.py"; then
