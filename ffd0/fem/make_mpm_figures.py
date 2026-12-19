@@ -22,6 +22,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager
+from matplotlib.ticker import FixedLocator, FixedFormatter, NullLocator
 
 BLUE, ORANGE = "#1F5FA8", "#B85C12"
 METHODS = ["FEM 轮廓", "FEM 轮廓+光流", "MPM 轮廓", "MPM 轮廓+光流"]
@@ -64,6 +65,9 @@ def load(fem_csv, d):
     pm["absE"] = pm.log10E_err.abs()                 # E 差多少个数量级
     pm["absnu"] = pm.nu_err.abs()
     pm["scale_err"] = 100 * (pm.s_align - 1).abs()   # 拟合后的静止形状还差多少尺度才对得上真值（%）
+    # 发散的运行（最后的仿真里出现非有限值，轨迹指标是空的）：不进中位数，表里单独标出来
+    pm["failed"] = pm.cd_traj_train.isna() | (pm["finite"].astype(str) == "False" if "finite" in pm else False)
+    pm.loc[pm.failed, COLS] = np.nan
     return pm
 
 
@@ -71,8 +75,10 @@ def summary(pm):
     g = pm.groupby(["video", "setting", "method"])
     out = g[COLS].median().add_suffix("_median")
     out["absE_max"] = g.absE.max()
+    out["absnu_max"] = g.absnu.max()
     out["n_runs"] = g.size()
     out["n_stopped"] = g.stopped.sum()
+    out["n_failed"] = g.failed.sum()
     out["minutes_median"] = g.seconds.median() / 60
     return out.reset_index()
 
@@ -110,14 +116,22 @@ def fig9(pm, path):
             ax.set_xticks(range(len(METHODS)))
             ax.set_xticklabels([MLAB[m] for m in METHODS])
             ax.set_xlim(-0.5, len(METHODS) - 0.5)
-            ax.margins(y=0.08)
             if col == "iou_novel_future":
                 ax.set_ylim(0, 1)
+            elif col == "cd_traj_train":                           # 跨两个量级，用对数轴
+                ax.set_yscale("log")
+                ax.set_ylim(0.4, 90)
+                ax.yaxis.set_major_locator(FixedLocator([0.5, 1, 2, 5, 10, 20, 50]))
+                ax.yaxis.set_major_formatter(FixedFormatter(["0.5", "1", "2", "5", "10", "20", "50"]))
+                ax.yaxis.set_minor_locator(NullLocator())
             else:
-                ax.set_ylim(bottom=0)
+                ax.set_ylim(-0.05, 1.35)                           # 下面留一点空，接近 0 的点不压在横轴上
             ax.set_ylabel(ylab)
+            ax.text(-0.24, 1.06, "abcdef"[3 * r + c], transform=ax.transAxes, fontweight="bold", fontsize=10, va="bottom", ha="left")
             if c == 0:
                 ax.set_title(slab)
+            if r == 0:                                             # 每一列标一次方向
+                ax.text(0.98, 0.97, "↑ 越大越好" if col.startswith("iou") else "↓ 越小越好", transform=ax.transAxes, ha="right", va="top", fontsize=7, color="#6B6B6B")
     fig.tight_layout(h_pad=1.4, w_pad=1.2)
     fig.savefig(path)
     return fig
@@ -130,15 +144,15 @@ def readme_tables(pm, sm, path):
         if t.empty:
             continue
         lines += [f"**{vlab}**（5 个物体的中位数；括号里是最大值）", "",
-                  "| 几何 | 做法 | E 的误差（数量级） | ν 的误差 | 轨迹误差：训练帧 / 之后（%） | 留出视角 IoU：训练帧 / 之后 | 跑完 / 总数 | 用时（分钟） |", "|---|---|---|---|---|---|---|---|"]
+                  "| 几何 | 做法 | E 的误差（数量级） | ν 的误差 | 拟合后还差的尺度 % | 轨迹误差：训练帧 / 之后（%） | 留出视角 IoU：训练帧 / 之后 | 正常跑完 / 总数 | 用时（分钟） |", "|---|---|---|---|---|---|---|---|---|"]
         for setting, slab in SETS:
             for m in METHODS:
                 r = t[(t.setting == setting) & (t.method == m)]
                 if r.empty:
                     continue
                 r = r.iloc[0]
-                lines.append(f"| {slab} | {m} | {r.absE_median:.2f}（{r.absE_max:.2f}） | {r.absnu_median:.2f} | {r.cd_traj_train_median:.1f} / {r.cd_traj_future_median:.1f} | "
-                             f"{r.iou_novel_train_median:.2f} / {r.iou_novel_future_median:.2f} | {int(r.n_runs - r.n_stopped)} / {int(r.n_runs)} | {r.minutes_median:.0f} |")
+                lines.append(f"| {slab} | {m} | {r.absE_median:.2f}（{r.absE_max:.2f}） | {r.absnu_median:.2f}（{r.absnu_max:.2f}） | {r.scale_err_median:.1f} | {r.cd_traj_train_median:.1f} / {r.cd_traj_future_median:.1f} | "
+                             f"{r.iou_novel_train_median:.2f} / {r.iou_novel_future_median:.2f} | {int(r.n_runs - r.n_stopped - r.n_failed)} / {int(r.n_runs)} | {r.minutes_median:.0f} |")
         lines.append("")
     d = pm[pm.video == "dataset"].sort_values(["setting", "obj", "method"])
     lines += ["**每个物体辨识出的 E**（数据集视频；log10 差 = log10(E 辨识 / E 真值)）", "",
@@ -148,9 +162,19 @@ def readme_tables(pm, sm, path):
             cells = []
             for m in METHODS:
                 r = g[g.method == m]
-                cells.append("—" if r.empty else f"{r.iloc[0].E_fit:.3g}（{r.iloc[0].log10E_err:+.2f}）" + ("†" if r.iloc[0].stopped else ""))
+                cells.append("—" if r.empty else "发散" if r.iloc[0].failed else f"{r.iloc[0].E_fit:.3g}（{r.iloc[0].log10E_err:+.2f}）" + ("†" if r.iloc[0].stopped else ""))
             lines.append(f"| {slab} | {obj} | {g.E_true.iloc[0]:.3g} | " + " | ".join(cells) + " |")
-    lines += ["", "† 没跑满 250 次迭代（超时，或 E 一路变大被停掉）。", ""]
+    lines += ["", "† 没跑满 250 次迭代。“发散”：仿真在最大子步数下仍然发散，这次运行作废，不进中位数。", ""]
+    tw = pm[(pm.video == "twin") & (pm.setting == "gt_none")].sort_values(["obj", "method"])
+    if len(tw):
+        ms = [m for m in METHODS if m in set(tw.method)]
+        lines += ["**孪生视频、真值几何：每个物体辨识出的 E 和 ν**（括号里是 E 的 log10 差）", "",
+                  "| 物体 | E 真值 | ν 真值 | " + " | ".join(f"{m}：E" for m in ms) + " | " + " | ".join(f"{m}：ν" for m in ms) + " |", "|---|---|---|" + "---|" * (2 * len(ms))]
+        for obj, g in tw.groupby("obj"):
+            ce = [("—" if g[g.method == m].empty else f"{g[g.method == m].iloc[0].E_fit:.3g}（{g[g.method == m].iloc[0].log10E_err:+.3f}）") for m in ms]
+            cn = [("—" if g[g.method == m].empty else f"{g[g.method == m].iloc[0].nu_fit:.3f}") for m in ms]
+            lines.append(f"| {obj} | {g.E_true.iloc[0]:.3g} | {g.nu_true.iloc[0]:.3f} | " + " | ".join(ce) + " | " + " | ".join(cn) + " |")
+        lines.append("")
     open(path, "w").write("\n".join(lines))
 
 
@@ -164,13 +188,13 @@ def main():
     style()
     pm = load(a.fem, a.dir)
     pm = pm[pm.setting.isin([s for s, _ in SETS])]
-    keep = ["obj", "video", "setting", "method", "sim", "flow", "E_true", "E_fit", "log10E_err", "nu_true", "nu_fit", "v0_err", "s_fit", "s_align", "cd_shape",
+    keep = ["obj", "video", "setting", "method", "sim", "flow", "failed", "E_true", "E_fit", "log10E_err", "nu_true", "nu_fit", "v0_err", "s_fit", "s_align", "cd_shape",
             "cd_traj_train", "cd_traj_future", "iou_ref_train", "iou_novel_train", "iou_novel_future", "final_loss", "n_iters_done", "stopped", "n_sub_final", "seconds"]
     pm[[k for k in keep if k in pm]].sort_values(["video", "setting", "obj", "method"]).to_csv(os.path.join(a.out, "mpm_all_runs.csv"), index=False)
     sm = summary(pm)
     sm.to_csv(os.path.join(a.out, "mpm_summary.csv"), index=False)
     readme_tables(pm, sm, os.path.join(a.out, "mpm_readme_tables.md"))
-    print(sm[["video", "setting", "method", "n_runs", "n_stopped", "absE_median", "absE_max", "cd_traj_train_median", "cd_traj_future_median", "iou_novel_future_median", "minutes_median"]].round(3).to_string(index=False))
+    print(sm[["video", "setting", "method", "n_runs", "n_stopped", "n_failed", "absE_median", "absE_max", "absnu_median", "scale_err_median", "cd_traj_train_median", "cd_traj_future_median", "iou_novel_train_median", "iou_novel_future_median", "minutes_median"]].round(3).to_string(index=False))
     for setting, _ in SETS:
         for a_, b_ in (("FEM 轮廓", "MPM 轮廓"), ("MPM 轮廓", "MPM 轮廓+光流"), ("FEM 轮廓", "FEM 轮廓+光流")):
             for col in ("absE", "cd_traj_train", "iou_novel_future"):

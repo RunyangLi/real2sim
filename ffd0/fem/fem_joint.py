@@ -305,7 +305,7 @@ def fit_joint(prob, obs, opt_geom="ffd", lattice=4, n_iters=ORIG["n_iters"], n_i
         if log and (i < 3 or (i + 1) % 10 == 0 or i == n_iters - 1):
             log(f"  it {i+1:3d} 帧 {max_f:2d} 子步 {n_sub:3d} loss {float(data):.5f}  s {s:.4f}  E {E:.3g}  nu {nu:.3f}  v0 [{v0[0]:+.2f} {v0[1]:+.2f} {v0[2]:+.2f}]  首次触地帧 {fc}")
         if not ok:                                              # 子步数到顶还发散：把材料往回拉一点再试
-            l10E, xnu = l10E - 0.2, 0.8 * xnu
+            l10E, xnu = max(l10E - 0.2, log10E_range[0]), 0.8 * xnu
             continue
         if opt_vel and max_f > 1:                               # 速度：一帧看不出来
             v0 = v0 - av.step(gv, ORIG["lr_vel"])
