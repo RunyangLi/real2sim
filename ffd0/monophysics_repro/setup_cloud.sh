@@ -7,7 +7,7 @@
 #
 # 阶段：env cuda torch repos p3d gsplat deps subs patch check
 # 结果：$ROOT/MonoPhysics（官方原样）、$ROOT/MonoPhysics_ffd（官方 + 补丁）、conda 环境 $ENVN
-set -uo pipefail
+set -o pipefail   # 不加 -u：conda activate 的脚本里有未定义变量
 ROOT=${ROOT:-$HOME/vx/mono}
 ENVN=${ENVN:-mono}
 COMMIT=${COMMIT:-ea780e0}

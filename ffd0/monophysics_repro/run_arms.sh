@@ -10,7 +10,7 @@
 #
 # 一个（物体, 相机）的几个臂共用同一个输出目录 -m，所以用的是同一批初始粒子（官方的 particle_cache）；
 # 它们在同一个 worker 里依次跑，不同（物体, 相机）之间才并行。已有 performance.json 的会跳过。
-set -uo pipefail
+set -o pipefail
 ROOT=${ROOT:-$HOME/vx/mono}
 ENVN=${ENVN:-mono}
 # 数据集目录名里有空格（"MonoPhysics Dataset"），给它一个没有空格的链接再用
