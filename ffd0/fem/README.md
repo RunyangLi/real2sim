@@ -367,6 +367,11 @@ python mpm_forward_check.py --inp_root <fem_inputs> --out mpm_forward_check.csv 
 # 10) 汇总、画图
 python collect_results.py --runs <输出目录>/mpm_sil --out ../results/mpm --prefix mpm_sil      # mpm_flow、fem_flow 同样
 python make_mpm_figures.py --fem ../results/fem/fem_pipeline_metrics.csv --dir ../results/mpm --out ../results/mpm
+# 11) MPM 的对比视频：原视频 / FEM / MPM / MPM + 光流（先按存下来的参数重新仿真，再出视频）
+python make_mpm_comparison_video.py --stage sim --inputs <fem_inputs> --init_root <ffd_sam3d> \
+    --fem_runs <FEM 输出目录> --mpm_sil <输出目录>/mpm_sil --mpm_flow <输出目录>/mpm_flow --work <工作目录>
+python make_mpm_comparison_video.py --stage video --inputs <fem_inputs> --fem_runs ... --mpm_sil ... --mpm_flow ... \
+    --work <工作目录> --mono_root "<MonoPhysics Dataset>" --out mpm_comparison.mp4
 ```
 
 MPM 相关的选项：`--sim fem|mpm`，`--n_particles`（默认 8000），`--flow none|dis|oracle`，`--w_flow`（默认 1）。环境变量：`MPM_ARCH=cpu|cuda`，`MPM_THREADS`（CPU 线程数），`MPM_CFL`（默认 0.8）。`--flow dis` 需要 `<fem_inputs>/<物体>/images/` 里有参考相机的 RGB 帧（`make_fem_inputs.py` 会拷）。
@@ -374,6 +379,8 @@ MPM 相关的选项：`--sim fem|mpm`，`--n_particles`（默认 8000），`--fl
 运行过程中不要改 `mpm_sim.py`。Taichi 的核是第一次用到时才去读源文件编译的，文件一改，正在跑的进程会编译出错。
 
 对比视频里，“辨识前”是 SAM 3D 几何加优化的起点参数（E = 1e5 Pa、ν = 0.25、初速度 0）仿出来的；“辨识后”是“尺度 + FFD + 物理一起调”那次运行的参数仿出来的。脚本会把重新仿出来的轨迹和那次运行存下的几帧核对一遍。视频里有数据集的原始画面，所以没有放进公开仓库。
+
+MPM 的对比视频（`make_mpm_comparison_video.py`）是四列：原视频、FEM 轮廓、MPM 轮廓、MPM 轮廓 + 光流；先放 SAM 3D 几何的 5 个物体，再放真值几何的 5 个物体。三列仿真都是拿各次运行存下来的参数重新仿出全部 24 帧，和各次运行存下来的帧核对过（30 次里最大相差 4e-8 个对角线）。视频含数据集的画面，也没有放进仓库。
 
 `run_fem_pipeline.py` 的主要选项：`--video dataset|twin`，`--geom sam3d|gt`，`--opt_geom none|scale|ffd`，`--nv`（体素数，默认 12），`--n_iters`（默认 250），`--n_train`（默认 16），`--max_minutes`（到时间就停，按当时的参数评测），`--fix_phys`（物理固定在真值，只调几何）。
 
@@ -398,6 +405,7 @@ fem/
 ├── setup_mpm_cloud.sh      云电脑上装 taichi / opencv、拷 RGB 帧
 ├── run_mpm_cloud.sh        并行跑 MPM 版和光流版
 ├── make_mpm_figures.py     MPM / 光流结果的汇总表和对比图
+├── make_mpm_comparison_video.py  对比视频：原视频 / FEM / MPM / MPM + 光流
 ├── tests/                  test_mpm_sim.py、test_mpm_joint.py（梯度自检），prof_mpm.py（测速）
 ├── run_fem_geometry.py     最早的一版实验（自定义场景、整段网格搜尺度），已被上面的流程取代，留作记录
 └── run_all_cloud.sh        同上
