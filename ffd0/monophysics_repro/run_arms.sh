@@ -38,9 +38,9 @@ run_pair() {   # $1 = 物体, $2 = 相机
     local code=$ROOT/MonoPhysics flags=""
     case $arm in
       orig)   ;;
-      freeze|freeze2) flags="--freeze_geometry" ;;   # freeze2：再跑一遍 freeze，看两次运行之间本来差多少
+      freeze*) flags="--freeze_geometry" ;;   # freeze2、freeze3：再跑一遍 freeze，看两次运行之间本来差多少
+      ffd0*)  code=$ROOT/MonoPhysics_ffd; flags="--mesh_ffd --ffd_lr 0" ;;
       ffd)    code=$ROOT/MonoPhysics_ffd; flags="--mesh_ffd" ;;
-      ffd0)   code=$ROOT/MonoPhysics_ffd; flags="--mesh_ffd --ffd_lr 0" ;;
       *) echo "unknown arm $arm"; continue ;;
     esac
     local edir="$mdir/run_$arm" log="$OUT/logs/${obj}_cam${cc}_${arm}.log"
