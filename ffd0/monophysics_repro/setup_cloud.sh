@@ -72,6 +72,9 @@ for st in $STAGES; do
       pipi huggingface_hub safetensors || fail deps ;;
     subs)
       conda activate "$ENVN"; export CUDA_HOME=$CONDA_PREFIX
+      # conda 带来的新版 gcc 下，diff_pixel_coords 的头文件缺 <cstdint>（uint32_t 未定义）。
+      # 不改官方源码，只在编译时预先包含这个头文件。
+      export NVCC_APPEND_FLAGS="-include cstdint" CXXFLAGS="${CXXFLAGS:-} -include cstdint" CFLAGS="${CFLAGS:-} -include cstdint"
       python -c "import knn" 2>/dev/null && echo "knn ok" || pipi "$CODE/submodules/knn" --no-build-isolation || fail subs
       python -c "import diff_pixel_coords" 2>/dev/null && echo "diff_pixel_coords ok" || pipi "$CODE/submodules/diff_pixel_coords" --no-build-isolation || fail subs ;;
     patch)  # 打补丁的副本：官方同一提交的另一份工作区 + mesh_ffd.patch + lib/mesh_ffd.py
