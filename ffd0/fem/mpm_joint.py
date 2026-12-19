@@ -22,7 +22,7 @@ import mpm_sim as MS
 import os
 
 N_SUB_LEVELS = (50, 75, 100, 150, 200, 300, 400)   # 原代码默认每帧 50 个子步，失败就把时间步减半；这里档位分得细一点
-CFL = float(os.environ.get("MPM_CFL", "0.5"))      # 选子步数用：dt ≤ CFL·dx/c_p
+CFL = float(os.environ.get("MPM_CFL", "0.8"))      # 0.5 和 0.8 的前向对照结果一样（见 README），取 0.8 省一半子步      # 选子步数用：dt ≤ CFL·dx/c_p
 _A, _B = 0.5854101966249685, 0.1381966011250105
 GAUSS4 = np.array([[_A, _B, _B, _B], [_B, _A, _B, _B], [_B, _B, _A, _B], [_B, _B, _B, _A]])
 

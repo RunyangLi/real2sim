@@ -1,6 +1,8 @@
 # ffd0/fem：用 FEM + 网格做几何和物理的联合辨识
 
-输入是一段单目掩码视频（一个相机、前 16 帧）和 SAM 3D 给的初始几何。输出是校正后的几何（整体尺度 `s` + FFD 控制点偏移 `ΔC`）和物理参数（杨氏模量 `E`、泊松比 `ν`、初速度 `v0`）。全程不用粒子、不用 MPM。
+输入是一段单目掩码视频（一个相机、前 16 帧）和 SAM 3D 给的初始几何。输出是校正后的几何（整体尺度 `s` + FFD 控制点偏移 `ΔC`）和物理参数（杨氏模量 `E`、泊松比 `ν`、初速度 `v0`）。主体部分全程不用粒子、不用 MPM。
+
+后来又加了两样可选的东西：动力学换成 MPM（几何还是网格 + 节点 + FFD），以及光流损失。见后面的“MPM 版和光流损失”。
 
 做法是把损失对所有这些量的敏度（梯度）一次求出来：
 
@@ -140,8 +142,110 @@
 5. **两个物体没做好。** WHALE 在孪生视频上尺度调过了头（拟合后还差 24% 到 29%）；BIRD 的 SAM 3D 尺度本来只差 2%，4 次调尺度的运行里有 3 次反而调差了。
 6. **有 9 次运行没跑满。** 8 次是上面说的 E 跑飞，被手动停掉，表里的数是按日志里最后一组参数、E 封顶 1e7 Pa 评测的，所以它们的 E 误差只是下限（按日志里的 E 算是 0.35 到 2.2 个数量级）。1 次（BIRD，孪生视频，尺度 + FFD）到了 25 分钟上限，停在第 226 次迭代。现在代码里 E 限制在 1e3 到 1e7 Pa，并且可以设时间上限。
 7. **显式积分慢。** 材料越硬，时间步越小。E 接近 1e7 Pa 时每帧要 320 到 960 个子步。换成隐式积分可以去掉这个限制，这里没做。
-8. **没有用光流。** 原代码除了轮廓还用光流损失，光流能给出轮廓内部每个像素的运动。这里只看轮廓，对物体内部怎么变形几乎没有约束，这可能是 ν 辨不出来、E 偏差大的原因之一。这一点没有验证。
+8. **这 40 次运行没有用光流。** 原代码除了轮廓还用光流损失，光流能给出轮廓内部每个像素的运动。只看轮廓，对物体内部怎么变形几乎没有约束。后来加了简化的光流损失，对比见“MPM 版和光流损失”一节。
 9. **规模小。** 只有 5 个 neo-Hookean 物体；4 个塑性（plasticine）物体没做，因为这里的 FEM 是纯弹性的，没有屈服。网格也粗（186 到 421 个节点）。没有在同样的物体上跑原代码的 MPM 版本做对比。
+
+## MPM 版和光流损失
+
+这一节是后加的两样东西：动力学可以从 FEM 换成 MPM（`--sim mpm`），损失里可以加一项光流（`--flow dis`）。几何的表示不变，还是四面体网格的节点 + 整体尺度 + FFD；优化流程（`fit_joint`）也是同一个。
+
+### 网格和节点怎么接到 MPM 上
+
+```
+节点（尺度 s、FFD 偏移 ΔC 作用在节点上）
+  └─ 粒子：按固定的重心坐标嵌在四面体里
+        位置 = 所在四面体 4 个节点的加权和
+        体积 = 初始体积 × 四面体体积的变化比
+  └─ 示踪点：物体表面的点，没有质量，跟着网格速度走（算轮廓和光流用）
+MPM 仿真（mpm_sim.py）：粒子 + 背景网格，逐帧给出示踪点的位置
+敏度：损失 → 示踪点 → MPM 反传 → 粒子的初始位置和体积 → 节点 → s、ΔC；同时给出 E、ν、初速度的敏度
+```
+
+- 粒子从哪来：真值几何用数据集第 0 帧的粒子，抽稀到 8000 个；SAM 3D 几何是在网格的细占据格子里放规则点阵，约 8000 个。两种都嵌进网格。
+- 仿真器是用 Taichi 写的 MLS-MPM，格式照 MonoPhysics 官方代码 `simulator/mpm_simulator.py`：二次 B 样条、每个子步先更新 F 再算应力、同一个弹性本构（Kirchhoff 应力 τ = μ·F·Fᵀ + (λ·ln J − μ)·I）、“粘”地面、网格间距的取法（dx = (4π/3)^(1/3) × 粒子到第 8 近邻距离的中位数）。
+- 反传是手工串起来的（Taichi 对每个子步的核自动求导）：每 50 个子步存一次状态，反传时一段一段重算，内存只和一段的长度有关。
+- CPU 和 GPU 都能跑（`MPM_ARCH=cuda`），都用双精度。
+
+和原代码不一样的地方：
+
+| 项目 | 原代码 | 这里 | 原因 |
+|---|---|---|---|
+| 粒子数 | 10 万 | 约 8000 | 算力。粒子少，网格就粗（dx 是 0.039 到 0.078，物体对角线约 1.4） |
+| 几何怎么调 | 每个粒子的位置单独优化，定期删掉和搬运粒子 | 只通过节点调（尺度 + FFD） | 这个项目要验证的就是网格 + FFD 这套表示 |
+| 网格质量的下限 `mass_eps` | 1e-4·1000·dx³ | 1e-9·1000·dx³ | 原值相当于每个子步把速度乘 0.9999，一帧掉 0.5% 到 2%。数据集的自由下落段没有这个阻尼 |
+| 触地判定 | 有粒子离地面不到 0.5·dx | 不到 1.5·dx | 粒子少、网格粗时，硬的物体在离地 0.6·dx 处就被弹回去了，按 0.5·dx 会一直判成没触地，材料参数就不再更新（第一次跑就栽在这里） |
+| 子步数 | 每帧 50，发散就把时间步减半 | 按弹性波速选（CFL 0.8），至少 50，发散再加 | 省掉一部分“发散—重试” |
+| 主伸长的截断 | SVD 后截到 [0.1, 10] | 没有；出现 J ≤ 0 就算发散 | 弹性物体正常下落用不到 |
+| 网格 | 稀疏网格 | 跟着物体走的小窗口 | 结果和整张网格一样，省内存 |
+
+### 光流损失
+
+原代码的损失里有一项光流（SEA-RAFT 估的）。这里加的是简化版：
+
+- **观测光流**：只用相邻两帧之间的光流，用 OpenCV 的 DIS 算法从参考相机的 RGB 帧估。正向、反向各估一次，两次对不上（差超过 1.5 像素）的像素丢掉。
+- **仿真光流**：每个表面点从第 t−1 帧到第 t 帧在图像上移动了多少像素。
+- **损失**：在第 t−1 帧里表面点落到的像素处，比较两者，用 Huber（3 像素）。只算朝向相机的点（用一个粗的深度缓冲判断）。除以掩码面积，和轮廓损失同一个量纲。权重 1（`--w_flow`）。
+- 孪生视频没有 RGB 画面，用真值轨迹直接算光流（`--flow oracle`）。这是光流完全准确时的情形。
+
+和原代码的差别：原代码用 SEA-RAFT，并且同时用“第 0 帧到第 t 帧”和“第 t−1 帧到第 t 帧”两种光流；这里只用相邻帧。DIS 直接估第 0 帧到第 t 帧基本不可用（见下面检查 4）。
+
+### 检查（MPM 和光流）
+
+1. **MPM 的梯度对不对。** `tests/test_mpm_sim.py`（一个小方块掉到地面上）：对 E、ν、初速度、粒子初始位置、粒子体积、示踪点位置的梯度，和有限差分的相对差最大 1.1e-7。`tests/test_mpm_joint.py`（BIRD_RATTLE、粗网格、9 帧，走完整条链：节点 → 粒子 → MPM → 轮廓损失）：尺度 5.2e-6，FFD（一个随机方向）2.4e-10，log10 E 9.9e-6，ν 1.3e-4，初速度不超过 1.0e-4。同一个算例在 CPU 和 GPU 上算出的 ∂损失/∂E 相同（都是 5.618330e-05）。
+2. **MPM 和数据集差多少。** 做法和上面 FEM 的前向对照一样：真值几何、真值材料、真值初速度，和数据集的表面轨迹逐点比（`mpm_forward_check.py`，结果在 `results/mpm/mpm_forward_check.csv`）。单位是真值包围盒对角线的百分比。
+
+   | 物体 | FEM：训练帧 / 之后 8 帧 | MPM（8000 粒子）：训练帧 / 之后 8 帧 | MPM 每帧子步数 |
+   |---|---|---|---|
+   | BIRD_RATTLE | 15.00 / 68.40 | 5.75 / 33.61 | 100 |
+   | CHICKEN_NESTING | 2.66 / 16.06 | 0.78 / 7.33 | 50 |
+   | PEEKABOO_ROLLER | 1.25 / 6.03 | 3.89 / 22.04 | 50 |
+   | TWISTED_PUZZLE | 3.52 / 22.98 | 0.87 / 5.07 | 50 |
+   | WHALE_WHISTLE_6PCS_SET | 1.87 / 9.36 | 1.14 / 7.15 | 50 |
+   | 中位数 | 2.66 / 16.06 | 1.14 / 7.33 | |
+
+   5 个物体里有 4 个是 MPM 更接近数据集，PEEKABOO 是 FEM 更近。触地之前 MPM 的误差是 0.05% 到 0.15%。
+
+   数据集本身就是 MPM 仿的，这里的 MPM 还对不齐，主要是粒子少了一个量级：网格粗，地面那层节点从离地 1.5·dx 处就开始起作用，物体等于提前碰到了地面。粒子减到 4000 个时误差再大一些（训练帧 6.26、1.06、5.29、1.27、1.14）。CFL 取 0.5 和 0.8 结果一样，所以用 0.8。
+3. **速度。** 云电脑（64 核 CPU，RTX 5880 Ada 48 GB）上，8000 个粒子、1500 个示踪点、40³ 的网格窗口，每个子步的用时（毫秒）：
+
+   | | 正向 | 反向（含重算） |
+   |---|---|---|
+   | CPU，2 个线程 | 3.36 | 15.11 |
+   | GPU，只跑 1 个进程 | 0.15 | 0.42 |
+   | GPU，8 个进程同时跑（每个进程） | 1.78 | 2.60 |
+   | GPU，30 个进程同时跑（每个进程） | 5.82 | 7.67 |
+
+   单独跑时 GPU 比 2 线程的 CPU 快 30 倍左右。多个进程共用一块 GPU 时，总的吞吐量不变（每毫秒约 2 个子步），所以进程越多每个越慢。Taichi 的核第一次运行要编译，约 5 分钟。
+4. **DIS 光流准不准。** 用数据集的真值表面轨迹算出“真值光流”，和 DIS 估的比（0 号相机，第 1 到 15 帧；`results/mpm/flow_check_dis.csv`）：
+
+   | 物体 | 每帧运动量（像素） | 通过正反一致性检查的像素占比 | 这些像素上误差的中位数（像素）：各帧的中位数 / 最大值 |
+   |---|---|---|---|
+   | BIRD_RATTLE | 3 到 22 | 79% 到 89% | 0.49 / 1.19 |
+   | CHICKEN_NESTING | 3 到 39 | 19% 到 95% | 0.20 / 2.83 |
+   | PEEKABOO_ROLLER | 3 到 35 | 74% 到 96% | 0.40 / 1.59 |
+   | TWISTED_PUZZLE | 5 到 50 | 6% 到 94% | 1.66 / 6.41 |
+   | WHALE_WHISTLE_6PCS_SET | 1 到 31 | 69% 到 94% | 0.17 / 0.62 |
+
+   相邻帧的光流大体可用，TWISTED 最差（运动最快，有的帧只有 6% 的像素通过检查）。把相邻帧的光流一路接起来得到“第 0 帧到第 t 帧”的光流，误差中位数是 3 到 16 像素；直接估第 0 帧到第 t 帧基本失败。所以只用相邻帧。
+
+### 结果（MPM 和光流）
+
+云电脑上一共跑了 40 次：
+
+- MPM 30 次：5 个物体 ×（数据集视频 + 真值几何、数据集视频 + SAM 3D 几何调尺度和 FFD、孪生视频 + 真值几何）×（只用轮廓、轮廓 + 光流）。三个硬的物体在 GPU 上跑，两个软的在 CPU 上跑。
+- FEM 加光流 10 次：5 个物体 ×（真值几何、SAM 3D 几何调尺度和 FFD），数据集视频，用来和上面只用轮廓的 FEM 结果对照。
+
+**完整的表和图还没有补上**：结果还在云电脑上，取回之后更新这一节。
+
+目前只有中途看日志时已经跑完的 6 次 MPM 运行（都跑满了 250 次迭代）：
+
+| 物体 | 视频 / 几何 | E 真值 | 只用轮廓 | 轮廓 + 光流 |
+|---|---|---|---|---|
+| PEEKABOO_ROLLER | 孪生视频 / 真值几何 | 3.01e+06 | 3.28e+06（+0.04） | 3.18e+06（+0.02） |
+| WHALE_WHISTLE_6PCS_SET | 孪生视频 / 真值几何 | 1.5e+06 | 1.47e+06（−0.01） | 1.51e+06（+0.00） |
+| WHALE_WHISTLE_6PCS_SET | 数据集视频 / SAM 3D + 尺度 + FFD | 1.5e+06 | 1.29e+06（−0.07） | 1.47e+06（−0.01） |
+
+括号里是 log10(E 辨识值 / E 真值)。孪生视频是用同一个 MPM、真值参数仿出来的，没有模型差异。
 
 ## 怎么跑
 
@@ -173,6 +277,34 @@ python make_comparison_video.py --inputs <fem_inputs> --runs <输出目录> --in
     --mono_root "<MonoPhysics Dataset>" --metrics ../results/fem/fem_pipeline_metrics.csv --out fem_comparison.mp4
 ```
 
+MPM 版和光流损失（另外要装 `taichi` 和 `opencv-python-headless`）：
+
+```bash
+# 7) 一个物体的一种设置：动力学用 MPM，损失加光流
+python run_fem_pipeline.py --sim mpm --flow dis --inp <fem_inputs>/neohookean__CHICKEN_NESTING \
+    --init_ply <ffd_sam3d>/monophysics__neohookean__CHICKEN_NESTING/init_aligned_world.ply \
+    --video dataset --geom sam3d --opt_geom ffd --out <输出目录>
+MPM_ARCH=cuda python run_fem_pipeline.py --sim mpm ...     # 放到 GPU 上
+
+# 8) 云电脑上整批跑（先装依赖、把 0 号相机的 RGB 帧拷进输入目录）
+bash setup_mpm_cloud.sh
+GPU_OBJS="neohookean__BIRD_RATTLE neohookean__PEEKABOO_ROLLER neohookean__WHALE_WHISTLE_6PCS_SET" bash run_mpm_cloud.sh
+
+# 9) 自检和测速
+python tests/test_mpm_sim.py
+python tests/test_mpm_joint.py <fem_inputs>/neohookean__BIRD_RATTLE
+python tests/prof_mpm.py
+python mpm_forward_check.py --inp_root <fem_inputs> --out mpm_forward_check.csv --mode particles --n_particles 8000
+
+# 10) 汇总、画图
+python collect_results.py --runs <输出目录>/mpm_sil --out ../results/mpm --prefix mpm_sil      # mpm_flow、fem_flow 同样
+python make_mpm_figures.py --fem ../results/fem/fem_pipeline_metrics.csv --dir ../results/mpm --out ../results/mpm
+```
+
+MPM 相关的选项：`--sim fem|mpm`，`--n_particles`（默认 8000），`--flow none|dis|oracle`，`--w_flow`（默认 1）。环境变量：`MPM_ARCH=cpu|cuda`，`MPM_THREADS`（CPU 线程数），`MPM_CFL`（默认 0.8）。`--flow dis` 需要 `<fem_inputs>/<物体>/images/` 里有参考相机的 RGB 帧（`make_fem_inputs.py` 会拷）。
+
+运行过程中不要改 `mpm_sim.py`。Taichi 的核是第一次用到时才去读源文件编译的，文件一改，正在跑的进程会编译出错。
+
 对比视频里，“辨识前”是 SAM 3D 几何加优化的起点参数（E = 1e5 Pa、ν = 0.25、初速度 0）仿出来的；“辨识后”是“尺度 + FFD + 物理一起调”那次运行的参数仿出来的。脚本会把重新仿出来的轨迹和那次运行存下的几帧核对一遍。视频里有数据集的原始画面，所以没有放进公开仓库。
 
 `run_fem_pipeline.py` 的主要选项：`--video dataset|twin`，`--geom sam3d|gt`，`--opt_geom none|scale|ffd`，`--nv`（体素数，默认 12），`--n_iters`（默认 250），`--n_train`（默认 16），`--max_minutes`（到时间就停，按当时的参数评测），`--fix_phys`（物理固定在真值，只调几何）。
@@ -192,6 +324,13 @@ fem/
 ├── make_fem_figures.py     画图 6、7、8，写汇总表
 ├── forward_check.py        前向对照：真值参数下 FEM 对数据集轨迹
 ├── make_comparison_video.py  对比视频：原视频 / 辨识前 / 辨识后
+├── mpm_sim.py              可微 MLS-MPM（Taichi；CPU / GPU），反传按 50 个子步一段重算
+├── mpm_joint.py            MPM 版的问题定义：粒子嵌进网格、示踪点、损失和敏度（接到同一个 fit_joint 上）
+├── mpm_forward_check.py    前向对照：真值参数下 MPM 对数据集轨迹
+├── setup_mpm_cloud.sh      云电脑上装 taichi / opencv、拷 RGB 帧
+├── run_mpm_cloud.sh        并行跑 MPM 版和光流版
+├── make_mpm_figures.py     MPM / 光流结果的汇总表和对比图
+├── tests/                  test_mpm_sim.py、test_mpm_joint.py（梯度自检），prof_mpm.py（测速）
 ├── run_fem_geometry.py     最早的一版实验（自定义场景、整段网格搜尺度），已被上面的流程取代，留作记录
 └── run_all_cloud.sh        同上
 ```
@@ -209,5 +348,7 @@ results/fem/
 ├── runs/<物体>__<视频>__<设置>/  metrics.json、params.json、history.csv、compare.png、log.txt；SAM 3D 起点的运行还有 rest_world.ply
 └── logs/                        每次运行的完整日志
 ```
+
+MPM 和光流的结果在 `../results/mpm/`：`mpm_forward_check.csv`（前向对照，每个物体每帧一行）、`mpm_forward_check_summary.csv`、`flow_check_dis.csv`（DIS 光流和真值光流的对比）。
 
 数据集本身、由数据集导出的真值表面（`frames/ref_*.ply`、真值几何运行的 `rest_world.ply`）没有放进公开仓库。
