@@ -1,0 +1,175 @@
+diff --git a/inv_problem.py b/inv_problem.py
+index 9afce2a..e0690dd 100644
+--- a/inv_problem.py
++++ b/inv_problem.py
+@@ -94,6 +94,9 @@ def iter_train(
+         progress = min(1.0, (i + 1) / full_rollout_at)
+         max_f = round(n_init_frames + (n_frames - n_init_frames) * progress)
+ 
++        if phys_args.mesh_ffd and phys_args.ffd_refine_at > 0 and i == phys_args.ffd_refine_at:
++            estimator.scene.gaussians.refine_mesh_ffd(phys_args.ffd_lattice_fine)
++
+         scheduled_max_f = max_f
+         n_substeps = n_substeps_initial
+         fwd_bwd_succeeded = False
+@@ -280,6 +283,7 @@ def iter_train(
+         # MCMC: relocate + add new
+         if (
+             not phys_args.freeze_geometry
++            and not phys_args.mesh_ffd
+             and phys_args.mcmc_refine_every > 0
+             and (i + 1) % phys_args.mcmc_refine_every == 0
+             and (i < n_iters - 1)
+@@ -771,6 +775,23 @@ def build_argument_parser():
+         "material, and state parameters are still optimized.",
+     )
+ 
++    parser.add_argument(
++        "--mesh_ffd",
++        action="store_true",
++        help="Geometry through a tet mesh + FFD lattice (lib/mesh_ffd.py): particles are "
++        "embedded in a voxel tet mesh, mesh nodes follow an FFD lattice, and only the "
++        "lattice offsets (plus the global scale) are optimized. There is no per-particle "
++        "position optimizer and MCMC relocation/growth is disabled. Everything else is "
++        "unchanged.",
++    )
++    parser.add_argument("--ffd_nv", type=int, default=16, help="voxels along the bounding-box diagonal")
++    parser.add_argument("--ffd_lattice", type=int, default=2, help="initial lattice (n^3 control points)")
++    parser.add_argument("--ffd_lattice_fine", type=int, default=4, help="lattice after refinement")
++    parser.add_argument("--ffd_refine_at", type=int, default=100, help="iteration at which the lattice is refined (<= 0: never)")
++    parser.add_argument("--ffd_lr", type=float, default=-1.0, help="lattice learning rate (< 0: the particle position learning rate)")
++    parser.add_argument("--ffd_lam_s", type=float, default=0.0, help="lattice smoothness regularizer")
++    parser.add_argument("--ffd_lam_m", type=float, default=0.0, help="lattice magnitude regularizer")
++
+     return parser
+ 
+ 
+@@ -874,9 +895,24 @@ def run_training(
+         print(f"Appearance-init depth-scaled metrics: CD={ci_cd:.4f}, EMD={ci_emd:.4f}")
+ 
+     scene.gaussians.training_setup(
+-        opt_args, fix_pcd=True, freeze_geometry=phys_args.freeze_geometry
++        opt_args,
++        fix_pcd=True,
++        freeze_geometry=phys_args.freeze_geometry or phys_args.mesh_ffd,
+     )
+-    if phys_args.freeze_geometry:
++    if phys_args.mesh_ffd:
++        # Same position learning rate as the per-particle optimizer it replaces.
++        ffd_lr = phys_args.ffd_lr
++        if ffd_lr < 0:
++            ffd_lr = opt_args.position_lr_init * scene.gaussians.spatial_lr_scale
++        scene.gaussians.setup_mesh_ffd(
++            ffd_lr,
++            nv=phys_args.ffd_nv,
++            n=phys_args.ffd_lattice,
++            lam_s=phys_args.ffd_lam_s,
++            lam_m=phys_args.ffd_lam_m,
++        )
++        print("[MESH_FFD] Particle positions follow the mesh + FFD lattice; MCMC disabled.")
++    elif phys_args.freeze_geometry:
+         print("[FREEZE_GEOMETRY] Particle positions frozen; MCMC disabled.")
+ 
+     # Determine number of frames
+@@ -913,6 +949,12 @@ def run_training(
+         gt_cam_distance=gt_cam_distance,
+     )
+ 
++    if scene.gaussians.ffd is not None and experiment_dir is not None:
++        os.makedirs(experiment_dir, exist_ok=True)
++        np.savez_compressed(
++            os.path.join(experiment_dir, "mesh_ffd.npz"), **scene.gaussians.ffd.state()
++        )
++
+     # Log volume statistics
+     vols = estimator.scene.gaussians.get_volumes()
+     print("\n[TRAIN] Final induced volumes:")
+diff --git a/lib/training_utils.py b/lib/training_utils.py
+index 74fedb0..03dc49e 100644
+--- a/lib/training_utils.py
++++ b/lib/training_utils.py
+@@ -18,6 +18,8 @@ def zero_all_grads(estimator):
+     ]:
+         if optimizer is not None:
+             optimizer.zero_grad()
++    if gaussians.ffd_optimizer is not None:
++        gaussians.ffd_optimizer.zero_grad()
+ 
+ 
+ def step_all_optimizers(estimator, actual_frames):
+@@ -33,6 +35,8 @@ def step_all_optimizers(estimator, actual_frames):
+ 
+     step_optimizer(gaussians.optimizer)
+     step_optimizer(gaussians.x_optimizer)
++    # mesh + FFD geometry: the lattice takes the place of the per-particle position step
++    gaussians.step_mesh_ffd()
+ 
+     # Scene scale is unconstrained until the trajectory bends or hits the ground.
+     step_optimizer(
+diff --git a/scene/gaussian_model.py b/scene/gaussian_model.py
+index 2062a5d..d3c3070 100644
+--- a/scene/gaussian_model.py
++++ b/scene/gaussian_model.py
+@@ -66,6 +66,10 @@ class GaussianModel:
+         self.optimizer = None
+         self.scale_optimizer = None
+ 
++        # mesh + FFD geometry (lib/mesh_ffd.py); None = positions are free per-particle variables
++        self.ffd = None
++        self.ffd_optimizer = None
++
+         self.scaling_activation = torch.exp
+         self.scaling_inverse_activation = torch.log
+ 
+@@ -330,6 +334,51 @@ class GaussianModel:
+         else:
+             self.scale_optimizer = None
+ 
++    def setup_mesh_ffd(self, lr, nv=16, n=2, lam_s=0.0, lam_m=0.0):
++        """
++        Drive _xyz through a tet mesh + FFD lattice instead of optimizing it per particle.
++
++        Call after training_setup(..., freeze_geometry=True), so that no optimizer owns
++        _xyz. _xyz stays a leaf that collects dL/dx exactly as before; step_mesh_ffd()
++        pulls that gradient back to the lattice offsets, steps them, and rewrites
++        _xyz = x0 + M . dC.
++        """
++        from lib.mesh_ffd import MeshFFD
++
++        self.ffd = MeshFFD(self._xyz.detach(), nv=nv, n=n, lam_s=lam_s, lam_m=lam_m)
++        self.ffd_lr = lr
++        self.ffd_optimizer = torch.optim.Adam(
++            [self.ffd.dC], lr=lr, betas=self.adam_betas
++        )
++        c = self.ffd.core
++        print(
++            f"[MESH_FFD] {len(c.nodes0)} nodes, {len(c.tets)} tets, voxel {c.mesh['h']:.4f}, "
++            f"lattice {c.n}^3, lr {lr}, embedding error {c.embed_err:.1e}"
++        )
++
++    def step_mesh_ffd(self, optimize=True):
++        """One optimizer step on the lattice offsets, using the gradient collected in _xyz.grad."""
++        if self.ffd is None:
++            return
++        g = self._xyz.grad
++        if optimize and g is not None:
++            self.ffd.dC.grad = self.ffd.grad_from_particles(g)
++            self.ffd_optimizer.step()
++            with torch.no_grad():
++                self._xyz.data.copy_(self.ffd.positions())
++        self.ffd_optimizer.zero_grad()
++        self._xyz.grad = None
++
++    def refine_mesh_ffd(self, n1):
++        """Switch to a finer lattice (same displacement field); the lattice optimizer restarts."""
++        if self.ffd is None or n1 <= self.ffd.n:
++            return
++        self.ffd.refine(n1)
++        self.ffd_optimizer = torch.optim.Adam(
++            [self.ffd.dC], lr=self.ffd_lr, betas=self.adam_betas
++        )
++        print(f"[MESH_FFD] lattice refined to {n1}^3")
++
+     def construct_list_of_attributes(self):
+         attributes = ["x", "y", "z", "nx", "ny", "nz"]
+         for i in range(self._features_dc.shape[1] * self._features_dc.shape[2]):
