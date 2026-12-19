@@ -88,17 +88,7 @@ for st in $STAGES; do
     check)
       conda activate "$ENVN"
       nvidia-smi --query-gpu=name,driver_version,memory.total,memory.used --format=csv
-      python - <<'EOF' || fail check
-import torch, torchvision, pytorch3d, gsplat, taichi as ti, knn, diff_pixel_coords, lpips, geomloss, open3d, cv2
-print("torch", torch.__version__, "| cuda", torch.version.cuda, "| gpu", torch.cuda.get_device_name(0))
-print("pytorch3d", pytorch3d.__version__, "| gsplat", gsplat.__version__, "| taichi", ti.__version__, "| open3d", open3d.__version__)
-ti.init(arch=ti.cuda)
-x = ti.field(ti.f32, shape=8)
-@ti.kernel
-def fill():
-    for i in x: x[i] = i * 2.0
-fill(); print("taichi on cuda:", x.to_numpy().tolist())
-EOF
+      python "$HERE/env_check.py" || fail check
       ( cd "$FFD" && python tests/test_mesh_ffd.py | tail -1 && python tests/test_mesh_ffd_torch.py | tail -1 ) || fail check ;;
     *) echo "unknown stage $st"; exit 2 ;;
   esac
