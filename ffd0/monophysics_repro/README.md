@@ -33,7 +33,7 @@
 
 | 文件 | 内容 |
 |---|---|
-| `mesh_ffd.patch` | 对官方 `ea780e0` 的补丁：`inv_problem.py`、`lib/training_utils.py`、`scene/gaussian_model.py`，共 97 行 |
+| `mesh_ffd.patch` | 对官方 `ea780e0` 的补丁：`inv_problem.py`、`lib/training_utils.py`、`scene/gaussian_model.py`，共 99 行 |
 | `lib/mesh_ffd.py` | 新文件：体素四面体网格、重心坐标嵌入、FFD 权重、升阶 |
 | `tests/test_mesh_ffd.py` | 自检（只要 NumPy）：嵌入、`M·ΔC`、梯度对差分、升阶 |
 | `tests/test_mesh_ffd_torch.py` | 自检（PyTorch，CPU 即可）：按 `GaussianModel` 里的写法走优化步 |

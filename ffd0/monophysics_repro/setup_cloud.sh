@@ -86,9 +86,8 @@ for st in $STAGES; do
       PATH=$ROOT/bin:$PATH ffmpeg -version | head -1 || fail ffmpeg ;;
     patch)  # 打补丁的副本：官方同一提交的另一份工作区 + mesh_ffd.patch + lib/mesh_ffd.py
       if [ ! -d "$FFD" ]; then git -C "$CODE" worktree add -q --detach "$FFD" "$COMMIT" || fail patch; fi
-      if ! grep -q "mesh_ffd" "$FFD/inv_problem.py"; then
-        git -C "$FFD" apply --check "$HERE/mesh_ffd.patch" && git -C "$FFD" apply "$HERE/mesh_ffd.patch" || fail patch
-      fi
+      # 每次都从官方原样重新打补丁，补丁更新后直接重跑这个阶段即可
+      git -C "$FFD" checkout -q -- . && git -C "$FFD" apply "$HERE/mesh_ffd.patch" || fail patch
       cp "$HERE/lib/mesh_ffd.py" "$FFD/lib/mesh_ffd.py"; mkdir -p "$FFD/tests"; cp "$HERE"/tests/*.py "$FFD/tests/"
       [ -e "$FFD/SEA-RAFT" ] || ln -s "$CODE/SEA-RAFT" "$FFD/SEA-RAFT"
       echo "official copy, modified files: $(git -C "$CODE" status --porcelain --untracked-files=no | wc -l)   patched copy: $(git -C "$FFD" diff --stat | tail -1)" ;;

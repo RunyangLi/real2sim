@@ -1,5 +1,5 @@
 diff --git a/inv_problem.py b/inv_problem.py
-index 9afce2a..e0690dd 100644
+index 9afce2a..9544381 100644
 --- a/inv_problem.py
 +++ b/inv_problem.py
 @@ -94,6 +94,9 @@ def iter_train(
@@ -71,11 +71,13 @@ index 9afce2a..e0690dd 100644
          print("[FREEZE_GEOMETRY] Particle positions frozen; MCMC disabled.")
  
      # Determine number of frames
-@@ -913,6 +949,12 @@ def run_training(
+@@ -913,6 +949,14 @@ def run_training(
          gt_cam_distance=gt_cam_distance,
      )
  
 +    if scene.gaussians.ffd is not None and experiment_dir is not None:
++        import numpy as np
++
 +        os.makedirs(experiment_dir, exist_ok=True)
 +        np.savez_compressed(
 +            os.path.join(experiment_dir, "mesh_ffd.npz"), **scene.gaussians.ffd.state()
