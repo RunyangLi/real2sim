@@ -23,6 +23,8 @@ px()   { env HTTP_PROXY=$PROXY HTTPS_PROXY=$PROXY http_proxy=$PROXY https_proxy=
 nopx() { env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy -u ALL_PROXY -u all_proxy "$@"; }
 # pip：先用机器自带的镜像（不走代理），不行再走代理上 PyPI
 pipi() { nopx pip install "$@" || px pip install -i https://pypi.org/simple "$@"; }
+# git clone 走代理，断线就重试；目标目录是最后一个参数
+gclone() { local n dst="${@: -1}"; for n in 1 2 3 4; do px git clone "$@" && return 0; echo "clone failed (try $n)"; rm -rf "$dst"; sleep 5; done; return 1; }
 say()  { echo; echo "=== [$1] $(date '+%F %T')"; }
 fail() { echo "STAGE_FAILED $1"; exit 1; }
 
@@ -47,14 +49,14 @@ for st in $STAGES; do
       fi
       python -c "import torch; print('torch', torch.__version__, 'cuda', torch.version.cuda, 'available', torch.cuda.is_available(), torch.cuda.get_device_name(0) if torch.cuda.is_available() else '')" ;;
     repos)
-      [ -d "$CODE/.git" ] || px git clone https://github.com/daniel03c1/MonoPhysics.git "$CODE" || fail repos
+      [ -d "$CODE/.git" ] || gclone https://github.com/daniel03c1/MonoPhysics.git "$CODE" || fail repos
       git -C "$CODE" checkout -q "$COMMIT" || fail repos
       echo "MonoPhysics at $(git -C "$CODE" rev-parse --short HEAD); modified files: $(git -C "$CODE" status --porcelain --untracked-files=no | wc -l)"
-      [ -d "$CODE/SEA-RAFT/.git" ] || px git clone https://github.com/princeton-vl/SEA-RAFT.git "$CODE/SEA-RAFT" || fail repos
+      [ -d "$CODE/SEA-RAFT/.git" ] || gclone https://github.com/princeton-vl/SEA-RAFT.git "$CODE/SEA-RAFT" || fail repos
       echo "SEA-RAFT at $(git -C "$CODE/SEA-RAFT" rev-parse --short HEAD)"
-      [ -d "$SRC/pytorch3d/.git" ] || px git clone https://github.com/facebookresearch/pytorch3d.git "$SRC/pytorch3d" || fail repos
+      [ -d "$SRC/pytorch3d/.git" ] || gclone --depth 1 https://github.com/facebookresearch/pytorch3d.git "$SRC/pytorch3d" || fail repos
       echo "pytorch3d at $(git -C "$SRC/pytorch3d" rev-parse --short HEAD)"
-      [ -d "$SRC/gsplat/.git" ] || px git clone --recursive --branch v1.4.0 https://github.com/nerfstudio-project/gsplat.git "$SRC/gsplat" || fail repos
+      [ -d "$SRC/gsplat/.git" ] || gclone --depth 1 --recursive --shallow-submodules --branch v1.4.0 https://github.com/nerfstudio-project/gsplat.git "$SRC/gsplat" || fail repos
       echo "gsplat at $(git -C "$SRC/gsplat" describe --tags)" ;;
     p3d)
       conda activate "$ENVN"; export CUDA_HOME=$CONDA_PREFIX
