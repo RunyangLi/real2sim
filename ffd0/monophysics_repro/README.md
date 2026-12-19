@@ -42,6 +42,7 @@
 | `run_rounds.sh` | 两轮实验的队列（一次跑一个，可中断后接着跑） |
 | `collect.py` | 把结果汇成表 |
 | `compare_logs.py` | 逐次迭代比较几次运行的日志 |
+| `check_positions.py` | 比较几次运行保存的粒子位置（先去掉整体缩放和平移） |
 | `env_check.py` | 环境自检 |
 | `LICENSE_MonoPhysics.md` | 官方代码的许可证原文 |
 
@@ -118,7 +119,7 @@ python inv_problem.py -c config/jukebox/neohookean.json -s <数据集>/<场景> 
 | 学习率 0 的网格 + FFD 对 官方冻结第 2 次 | 0.015 | 0.002 | 0.006 | 0.012 |
 | 学习率 0 的网格 + FFD 对 官方冻结第 3 次 | 0.011 | 0.002 | 0.009 | 0.010 |
 
-   落在官方两次运行之间的差异范围内。检验用的脚本：`compare_logs.py`。
+   落在官方两次运行之间的差异范围内。检验用的脚本：`check_positions.py`（第 1 项）、`compare_logs.py`（第 2 项）。
 
 因为官方代码两次运行之间本来就有差异，正式实验里给两个物体各加了一次重复运行（`orig_r2`、`ffd_r2`），
 用来估计这个差异有多大；各臂之间的差别要和它比。
